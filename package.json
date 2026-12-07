@@ -1,0 +1,9 @@
+{
+  "name": "rarevo-admin",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RAREVO admin panel (static site, no build step)",
+  "scripts": { "dev": "node serve.js . 3001" },
+  "engines": { "node": ">=18" }
+}

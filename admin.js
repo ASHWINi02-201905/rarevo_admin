@@ -1,0 +1,330 @@
+/* RAREVO admin panel - talks to the RAREVO backend through api.js */
+(function(){
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+const A=window.ADM;
+let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='products',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
+let CATROWS=[],catOpen=false,catNote='';
+let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
+async function load(){
+  loadErr='';
+  if(!A.token()){isAdm=false;ready=true;return}
+  try{
+    adminInfo=(await A.call('/admin/me')).admin;isAdm=true;
+    if(adminInfo.mustChange){ready=true;return}
+    const r=await Promise.all([A.call('/admin/products'),A.call('/admin/orders'),A.call('/admin/customers'),A.call('/admin/categories')]);
+    rows=r[0].products;CATROWS=r[3].categories;S.orders=r[1].orders;S.users=r[2].customers;isAdm=true;
+  }catch(e){if(e.status==401){A.setToken('');isAdm=false}else{isAdm=!!A.token()}loadErr=e.message}
+  ready=true;
+}
+const fmtD=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
+function model(){
+  return rows.map(r=>({k:r.id,id:'RV'+r.id.replace(/\D/g,'').padStart(4,'0'),n:r.name,c:r.category,img:A.img(r.images[0]),p:r.price,mrp:r.mrp||r.price,stock:r.stock,status:r.status,date:fmtD(r.createdAt),oos:r.stock===0,raw:r}));
+}
+function filtered(){
+  const s=q.trim().toLowerCase();
+  return model().filter(r=>(tab=='all'||(tab=='active'&&r.status=='published')||(tab=='drafts'&&r.status=='draft')||(tab=='archived'&&r.status=='archived'))&&(cat=='All'||r.c==cat)&&(!s||r.n.toLowerCase().includes(s)||r.id.toLowerCase().includes(s)));
+}
+const NAV=[['home','Home','⌂'],['orders','Orders','☰'],['cart','Cart','🛒'],['products','Products','▣'],['customers','Customers','☺'],['content','Content','✎'],['finances','Finances','₹'],['analytics','Analytics','▤'],['marketing','Marketing','✦'],['discounts','Discounts','%']];
+const CH=[['store','Online Store']];
+function side(){return `<aside class="sb2"><div class="br"><i></i>Rarevo Admin</div><div class="glb">MAIN</div>${NAV.map(n=>`<button class="nv${view==n[0]||(view=='add'&&n[0]=='products')?' on':''}" data-v="${n[0]}"><span>${n[2]}</span>${n[1]}${n[0]=='orders'&&S.orders.length?`<em>${S.orders.length}</em>`:''}${n[0]=='cart'&&ac.length?`<em>${ac.reduce((a,x)=>a+x.q,0)}</em>`:''}</button>`).join('')}<div class="glb">SALES CHANNELS</div>${CH.map(n=>`<button class="nv" data-v="ch-${n[0]}"><span>▢</span>${n[1]}</button>`).join('')}</aside>`}
+function kpis(){
+  const m=model(),rev=S.orders.filter(o=>o.status!='cancelled'&&o.status!='pending_payment').reduce((a,o)=>a+(+o.total||0),0);
+  return `<div class="kp"><div class="kc"><small>Total products</small><b>${m.length}</b><span>${rows.filter(r=>r.status=='published').length} published</span></div><div class="kc"><small>Total revenue</small><b>${money(rev)}</b><span>Excludes cancelled orders</span></div><div class="kc"><small>Total orders</small><b>${S.orders.length}</b><span>${S.orders.filter(o=>o.status=='placed').length} new</span></div><div class="kc"><small>Customers</small><b>${S.users.length}</b><span>Registered accounts</span></div></div>`;
+}
+function badge(r){
+  if(r.status=='draft')return '<span class="bdg dr">Draft</span>';
+  if(r.status=='archived')return '<span class="bdg ar">Archived</span>';
+  if(r.oos)return '<span class="bdg os">Out of stock</span>';
+  const low=r.stock!=null&&r.stock>0&&r.stock<=5?' <span class="bdg os">Low: '+r.stock+'</span>':'';
+  return '<span class="bdg pu">Published</span>'+(r.raw.bestSeller?' <span class="bdg pu">★ Best seller</span>':'')+low;
+}
+function tableHtml(){
+  const f=filtered(),v=f.slice(0,shown);
+  if(!f.length)return '<div class="em">No products match your search.</div>';
+  let h;
+  if(mode=='grid'){
+    h='<div class="gd">'+v.map(r=>`<div class="gc"><input class="chk" type="checkbox" data-k="${esc(r.k)}" ${sel.has(r.k)?'checked':''}><img src="${esc(r.img)}" alt="" loading="lazy"><b>${esc(r.n)}</b><small style="color:#8a7f7a">${esc(r.c)} · ${money(r.p)}</small><div style="margin-top:6px">${badge(r)}</div></div>`).join('')+'</div>';
+  }else{
+    h=`<table><thead><tr><th style="width:40px"><input type="checkbox" id="sa" ${v.length&&v.every(r=>sel.has(r.k))?'checked':''}></th><th>Product name</th><th>ID &amp; create date</th><th>Price</th><th>Stock</th><th>Status</th></tr></thead><tbody>`+v.map(r=>`<tr class="${sel.has(r.k)?'sl2':''}"><td><input type="checkbox" data-k="${esc(r.k)}" ${sel.has(r.k)?'checked':''}></td><td><div class="pn"><img src="${esc(r.img)}" alt="" loading="lazy"><div>${esc(r.n)}<small>${esc(r.c)}</small></div></div></td><td><b>#${esc(r.id)}</b><small>${esc(r.date)}</small></td><td><b>${money(r.mrp||r.p)}</b><small>Sell price ${money(r.p)}</small></td><td>${r.stock==null?'—':Number(r.stock).toLocaleString('en-IN')}</td><td>${badge(r)}</td></tr>`).join('')+'</tbody></table>';
+  }
+  if(f.length>shown)h+=`<div class="more"><button class="bt" id="mr">Show more (${f.length-shown} left)</button></div>`;
+  return h;
+}
+function bulkHtml(){
+  if(!sel.size)return '';
+  if(note=='confirm')return `<div class="sn">Delete ${sel.size} product${sel.size>1?'s':''}? This cannot be undone.<button class="bt pr" id="bdy">Yes, delete</button><button class="bt" id="bdn">Cancel</button></div>`;
+  return `<div class="sn"><b>${sel.size} selected</b><button class="bt" id="bex">Export</button><button class="bt" id="bed">Edit info</button><button class="bt" id="bbs">★ Best seller</button><button class="bt" id="bnb">Remove best seller</button><button class="bt" id="bde">Delete</button><button class="bt" id="bcl" aria-label="Clear selection">✕</button>${note&&note!='confirm'?`<span style="color:#a11;font-size:12px">${esc(note)}</span>`:''}</div>`;
+}
+function modalHtml(){
+  if(!modal)return '';
+  const r=modal.raw||{},ed=!!modal.raw;
+  return `<div class="ov" id="ov"><div class="md"><h3 style="font:700 20px 'DM Sans',sans-serif">${ed?'Edit product':'Add product'}</h3><form id="pf"><label>Product name</label><input name="n" required maxlength="120" value="${esc(r.name||'')}"><div class="g3"><div><label>Category <a href="#" data-newcat style="font-size:12px;margin-left:6px">+ New category</a></label><select name="c">${CATOPT(r.category)}</select></div><div><label>Sale price (₹)</label><input name="p" type="number" min="1" required value="${esc(r.price||'')}"></div><div><label>MRP (₹)</label><input name="mrp" type="number" min="1" value="${esc(r.mrp||'')}"></div></div><div class="g3"><div><label>Stock</label><input name="stock" type="number" min="0" value="${esc(r.stock==null?'':r.stock)}"></div><div><label>Status</label><select name="status"><option value="published"${(r.status||'published')=='published'?' selected':''}>Published</option><option value="draft"${r.status=='draft'?' selected':''}>Draft</option><option value="archived"${r.status=='archived'?' selected':''}>Archived</option></select></div><div><label>“New” tag</label><select name="new"><option value="1"${r.isNew===false?'':' selected'}>Show</option><option value="0"${r.isNew===false?' selected':''}>Hide</option></select></div></div><div class="g3"><div><label>Best seller</label><select name="bs"><option value="0">No</option><option value="1"${r.bestSeller?' selected':''}>Yes — show in Bestsellers</option></select></div><div><label>Trending</label><select name="tr"><option value="0">No</option><option value="1"${r.trending?' selected':''}>Yes — show in Trending</option></select></div><div><label>SKU</label><input name="sku" maxlength="40" value="${esc(r.sku||'')}"></div></div><label>Description</label><textarea name="d" rows="4" maxlength="8000" style="width:100%">${esc((r.description||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim())}</textarea>${ed&&r.images&&r.images.length?`<label>Current photos (tick to remove)</label><div style="display:flex;gap:8px;flex-wrap:wrap">${r.images.map((u,i)=>`<label style="width:72px;font-size:11px"><img src="${esc(A.img(u))}" style="width:72px;height:72px;object-fit:cover;border-radius:6px"><input type="checkbox" name="rm" value="${i}"> remove</label>`).join('')}</div>`:''}<label>${ed?'Replace main photo (optional)':'Product photo'}</label><input name="img" type="file" accept="image/*"${ed?'':' required'}><label>Add more photos (optional, up to 4)</label><input name="more" type="file" accept="image/*" multiple><div class="nt" id="pm"></div><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button type="button" class="bt" id="pc">Cancel</button><button class="bt pr" id="ps">${ed?'Save changes':'Add product'}</button></div></form></div></div>`;
+}
+function pmsg(t,bad){const m=document.getElementById('pm');if(m){m.className='nt '+(bad?'er':'ok');m.textContent=t}}
+async function saveProduct(e){
+  e.preventDefault();const fd=new FormData(e.target),btn=document.getElementById('ps'),file=fd.get('img'),ed=modal&&modal.raw;
+  btn.disabled=true;pmsg('Saving…');
+  try{
+    let images=ed?ed.images.slice():[];
+    const rm=new Set(fd.getAll('rm').map(Number));images=images.filter((u,i)=>!rm.has(i));
+    if(file&&file.size)images=[await A.upload(file)].concat(rm.has(0)?images:images.slice(1));
+    for(const x of fd.getAll('more').filter(f=>f&&f.size).slice(0,4))images.push(await A.upload(x));
+    if(!images.length)throw new Error('A product needs at least one photo');
+    const stock=fd.get('stock')===''?null:Number(fd.get('stock'));
+    const body={name:String(fd.get('n')).trim(),category:fd.get('c'),price:Number(fd.get('p')),mrp:Number(fd.get('mrp'))||0,stock,status:fd.get('status'),isNew:fd.get('new')=='1',bestSeller:fd.get('bs')=='1',trending:fd.get('tr')=='1',description:String(fd.get('d')||'').trim(),sku:String(fd.get('sku')||'').trim(),images};
+    if(ed)await A.call('/admin/products/'+ed.id,{method:'PUT',body});else await A.call('/admin/products',{method:'POST',body});
+    modal=null;await load();paint();
+  }catch(err){pmsg('Could not save: '+err.message,1);btn.disabled=false}
+}
+async function csv(list){
+  const q2=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const t=['ID,Name,Category,MRP,Sell price,Stock,Status'].concat(list.map(r=>[r.id,r.n,r.c,r.mrp,r.p,r.stock==null?'':r.stock,r.status].map(q2).join(','))).join('\n');
+  const a=document.createElement('a'),u=URL.createObjectURL(new Blob([t],{type:'text/csv'}));
+  a.href=u;a.download='rarevo-products.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+function fill(){
+  const t=document.getElementById('tbl'),b=document.getElementById('bulk');if(t)t.innerHTML=tableHtml();if(b)b.innerHTML=bulkHtml();
+  document.querySelectorAll('#tbl [data-k]').forEach(c=>c.onchange=()=>{c.checked?sel.add(c.dataset.k):sel.delete(c.dataset.k);note='';fill()});
+  const sa=document.getElementById('sa');if(sa)sa.onchange=()=>{filtered().slice(0,shown).forEach(r=>sa.checked?sel.add(r.k):sel.delete(r.k));note='';fill()};
+  const mr=document.getElementById('mr');if(mr)mr.onclick=()=>{shown+=25;fill()};
+  const g=id=>document.getElementById(id);
+  if(g('bcl'))g('bcl').onclick=()=>{sel.clear();note='';fill()};
+  if(g('bex'))g('bex').onclick=()=>csv(model().filter(r=>sel.has(r.k)));
+  if(g('bed'))g('bed').onclick=()=>{const ks=[...sel];const r=ks.length==1&&rows.find(x=>x.id==ks[0]);if(r){modal={raw:r};paint()}else{note='Select one product to edit.';fill()}};
+  const flag=on=>async()=>{try{for(const k of [...sel])await A.call('/admin/products/'+k,{method:'PUT',body:{bestSeller:on}});note='';await load();paint()}catch(err){note='Update failed: '+err.message;fill()}};
+  if(g('bbs'))g('bbs').onclick=flag(true);if(g('bnb'))g('bnb').onclick=flag(false);
+  if(g('bde'))g('bde').onclick=()=>{note='confirm';fill()};
+  if(g('bdn'))g('bdn').onclick=()=>{note='';fill()};
+  if(g('bdy'))g('bdy').onclick=async()=>{
+    try{for(const k of [...sel]){await A.call('/admin/products/'+k,{method:'DELETE'});sel.delete(k)}note='';await load();paint()}catch(err){note='Delete failed: '+err.message;await load();fill()}
+  };
+}
+function productsView(){
+  return `<div class="hd2"><div><h2>Products</h2><p>Manage inventory, pricing and availability across your store</p></div><div style="display:flex;gap:10px"><button class="bt" id="cm">Categories</button><button class="bt" id="ex">⤓ Export</button><button class="bt pr" id="ad">+ Add product</button></div></div>${kpis()}<div class="tl"><input class="sq" id="sq" placeholder="Search by product name or ID" value="${esc(q)}"><select id="ct"><option value="All">Filter: all categories</option>${CATROWS.map(c=>`<option${cat==c.name?' selected':''}>${esc(c.name)}</option>`).join('')}</select><div class="vt"><button data-m="grid" class="${mode=='grid'?'on':''}" aria-label="Grid view">▦</button><button data-m="list" class="${mode=='list'?'on':''}" aria-label="List view">☰</button></div><div class="tb2">${[['all','All'],['active','Active'],['drafts','Drafts'],['archived','Archived']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${t[1]}</button>`).join('')}</div></div><div class="tw" id="tbl"></div><div id="bulk"></div>`;
+}
+function ordersView(){
+  const o=S.orders,ST=['pending_payment','placed','processing','shipped','delivered','cancelled'],PS=['pending','paid','cod','failed','refunded','refund_due'],lab=t=>t.replace('_',' ').replace(/^./,c=>c.toUpperCase());
+  return `<div class="hd2"><div><h2>Orders</h2><p>Every order placed on the store</p></div></div>${kpis()}<div class="tw">${o.length?`<table><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>${o.map(x=>`<tr><td><b>#${esc(x.id)}</b></td><td>${fmtD(x.createdAt)}</td><td>${esc(x.customerName)}<small>${esc(x.customerEmail)}</small><small>${esc(x.shipping.phone)} · ${esc(x.shipping.address)}, ${esc(x.shipping.city)} ${esc(x.shipping.pin)}</small></td><td>${x.items.map(i=>esc(i.name)+' ×'+i.qty+(i.size?' ('+esc(i.size)+')':'')).join('<br>')}</td><td><b>${money(x.total)}</b>${x.promo?`<small>${esc(x.promo)} −${money(x.discount)}</small>`:''}</td><td>${esc(x.payment)}<small>${x.source=='admin'?'Admin cart':'Online store'}</small><select data-p="${esc(x.id)}" title="Payment status">${PS.map(s2=>`<option value="${s2}"${s2==x.paymentStatus?' selected':''}>${lab(s2)}</option>`).join('')}</select>${x.gatewayPaymentId?`<small>Razorpay ${esc(x.gatewayPaymentId)}</small>`:''}</td><td><select data-o="${esc(x.id)}">${ST.map(s2=>`<option value="${s2}"${s2==x.status?' selected':''}>${lab(s2)}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`:'<div class="em">No orders yet.</div>'}</div>`;
+}
+function cartLines(){return ac.map(l=>{const r=rows.find(x=>x.id==l.id);return r?{r,q:l.q}:null}).filter(Boolean)}
+function cartView(){
+  const s=aq.trim().toLowerCase(),L=cartLines(),sub=L.reduce((a,l)=>a+l.r.price*l.q,0);
+  const list=rows.filter(r=>r.status=='published'&&r.stock!==0&&(!s||r.name.toLowerCase().includes(s))).slice(0,40);
+  const inC=id=>(ac.find(x=>x.id==id)||{q:0}).q,cu=k=>esc(acust[k]||'');
+  return `<div class="hd2"><div><h2>Cart</h2><p>Build an order for walk-in, phone or WhatsApp customers. Stock is reduced when you place it.</p></div></div>
+  ${anote?`<div class="em" style="padding:10px;color:#b3261e">${esc(anote)}</div>`:''}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start">
+  <div class="tw" style="padding:14px"><input id="aq" placeholder="Search products" value="${esc(aq)}" style="width:100%;margin-bottom:10px"><div>${list.length?list.map(r=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee"><div style="flex:1"><b>${esc(r.name)}</b><small style="display:block">${money(r.price)} · ${r.stock==null?'Unlimited':r.stock+' in stock'}</small></div><button class="bt" data-add="${esc(r.id)}"${r.stock!=null&&inC(r.id)>=r.stock?' disabled':''}>Add</button></div>`).join(''):'<div class="em">No products available. Add products in the Products section.</div>'}</div></div>
+  <div class="tw" style="padding:14px"><h3 style="margin-bottom:8px">Cart (${L.reduce((a,l)=>a+l.q,0)} items)</h3>${L.length?L.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee"><span style="flex:1">${esc(l.r.name)}<small style="display:block">${money(l.r.price)}</small></span><button class="bt" data-q="${esc(l.r.id)}:-1">−</button><b>${l.q}</b><button class="bt" data-q="${esc(l.r.id)}:1"${l.r.stock!=null&&l.q>=l.r.stock?' disabled':''}>+</button><b style="min-width:70px;text-align:right">${money(l.r.price*l.q)}</b></div>`).join(''):'<div class="em">Cart is empty.</div>'}
+  <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #ddd;margin-top:6px"><span>Subtotal</span><b>${money(sub)}</b></div>
+  <div style="display:grid;gap:8px"><input data-c="name" placeholder="Customer name *" value="${cu('name')}"><input data-c="phone" placeholder="Phone (10 digits)" value="${cu('phone')}"><input data-c="email" placeholder="Email (optional)" value="${cu('email')}"><input data-c="address" placeholder="Address (optional)" value="${cu('address')}"><input data-c="city" placeholder="City" value="${cu('city')}"><input data-c="pin" placeholder="PIN" value="${cu('pin')}">
+  <select id="apay">${['Cash','UPI','Credit / debit card','Net banking','Cash on delivery'].map(m=>`<option${m==apay?' selected':''}>${m}</option>`).join('')}</select>
+  ${apay=='Cash on delivery'?'':`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apaid"${apaid?' checked':''}> Payment received</label>`}
+  <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
+}
+function bindCart(){
+  const el=document.getElementById('adm');
+  const g=id=>document.getElementById(id);
+  g('aq').oninput=e=>{aq=e.target.value;const p=e.target.selectionStart;paint();const n=g('aq');n.focus();n.setSelectionRange(p,p)};
+  el.querySelectorAll('[data-c]').forEach(i=>i.oninput=()=>{acust[i.dataset.c]=i.value});
+  el.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{anote='';const id=b.dataset.add,l=ac.find(x=>x.id==id);l?l.q++:ac.push({id,q:1});paint()});
+  el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{anote='';const[id,d]=b.dataset.q.split(':'),l=ac.find(x=>x.id==id);l.q+=+d;if(l.q<1)ac=ac.filter(x=>x!==l);paint()});
+  g('apay').onchange=e=>{apay=e.target.value;paint()};const pd=g('apaid');if(pd)pd.onchange=e=>{apaid=e.target.checked};
+  g('aclear').onclick=()=>{ac=[];paint()};
+  g('aplace').onclick=async e=>{e.target.disabled=true;e.target.textContent='Placing…';
+    try{const r=await A.call('/admin/orders',{method:'POST',body:{items:ac.map(l=>({productId:l.id,qty:l.q})),customer:acust,payment:apay,paid:apaid,noShipping:true}});
+      ac=[];acust={};anote='';await load();view='orders';note='Order '+r.order.id+' placed'}catch(er){anote=er.message}paint()};
+}
+function catModal(){
+  return `<div class="ov" id="cov"><div class="md"><h3 style="font:700 20px 'DM Sans',sans-serif">Categories</h3><p style="color:#7a6f6a;font-size:13px;margin:4px 0 10px">Categories appear in the store menu and in the product form.</p>
+  ${catNote?`<div class="nt er">${esc(catNote)}</div>`:''}
+  ${CATROWS.map(c=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee"><b style="flex:1">${esc(c.name)}</b><small>${c.products} product${c.products==1?'':'s'}</small><button class="bt" data-delcat="${esc(c.name)}">Delete</button></div>`).join('')}
+  <div style="display:flex;gap:8px;margin-top:12px"><input id="ncn" placeholder="New category name, e.g. Tops" maxlength="40" style="flex:1"><button class="bt pr" id="nca">Add</button></div>
+  <div style="text-align:right;margin-top:14px"><button class="bt" id="ccl">Close</button></div></div></div>`;
+}
+async function addCategory(name){
+  const r=await A.call('/admin/categories',{method:'POST',body:{name}});
+  await load();return r;
+}
+function customersView(){
+  const u=S.users;
+  return `<div class="hd2"><div><h2>Customers</h2><p>Registered customer accounts</p></div></div>${kpis()}<div class="tw">${u.length?`<table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Orders</th><th>Spent</th></tr></thead><tbody>${u.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.email)}</td><td>${fmtD(x.createdAt)}</td><td>${x.orders}</td><td>${money(x.spent)}</td></tr>`).join('')}</tbody></table>`:'<div class="em">No customer accounts yet.</div>'}</div>`;
+}
+function soonView(n){return `<div class="hd2"><div><h2>${esc(n)}</h2><p>This section isn’t set up yet.</p></div></div><div class="tw"><div class="em">Coming soon.</div></div>`}
+let addTab='single',urls=[];
+const CATOPT=(sel)=>CATROWS.map(c=>c.name).map(c=>`<option${c==sel?' selected':''}>${esc(c)}</option>`).join('');
+function singleForm(){
+  return `<form id="sf"><div class="ag"><div>
+<div class="cd"><h4>Product details</h4><label>Title</label><input name="n" required maxlength="120" placeholder="e.g. Quilted Pearl-Handle Mini"><label>Description</label><textarea name="d" rows="5" maxlength="2000" placeholder="Material, size, what makes it special…"></textarea></div>
+<div class="cd"><h4>Media</h4><label>Main photo (required)</label><input type="file" name="img" id="fm" accept="image/*" required><label>More photos (optional, up to 4)</label><input type="file" name="more" id="fx" accept="image/*" multiple><div class="pvr" id="pv"></div></div>
+<div class="cd"><h4>Pricing</h4><div class="g3"><div><label>Sale price (₹)</label><input name="p" id="fp" type="number" min="1" required></div><div><label>MRP (₹)</label><input name="mrp" id="fr" type="number" min="1"></div><div><label>Discount</label><input id="dc" value="—" disabled></div></div></div>
+<div class="cd"><h4>Inventory</h4><div class="g3"><div><label>SKU (optional)</label><input name="sku" maxlength="40"></div><div><label>Stock quantity</label><input name="stock" type="number" min="0" value="1"></div></div></div>
+</div><div>
+<div class="cd"><h4>Publishing</h4><label>Status</label><select name="status"><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select><label>Category <a href="#" data-newcat style="font-size:12px;margin-left:6px">+ New category</a></label><select name="c">${CATOPT()}</select><label>“New” tag</label><select name="new"><option value="1">Show</option><option value="0">Hide</option></select></div></div><div class="g3"><div><label>Best seller</label><select name="bs"><option value="0">No</option><option value="1">Yes — show in Bestsellers</option></select></div><div><label>Trending</label><select name="tr"><option value="0">No</option><option value="1">Yes — show in Trending</option></select></div><div></div>
+<div class="cd"><h4>Preview</h4><div class="pp"><div class="im" id="ppi">No photo yet</div><div class="tx"><b id="ppn">Product title</b><div id="ppp" style="color:#6a5f5a;font-size:13px">₹0</div></div></div></div>
+</div></div><div class="nt" id="am2"></div><div class="ac2"><button type="button" class="bt" id="ad1">Discard</button><button type="submit" class="bt" id="sv2" data-mode="another">Save &amp; add another</button><button type="submit" class="bt pr" id="sv1" data-mode="done">Save product</button></div></form>`;
+}
+function bulkRow(i){return `<tr data-r="${i}"><td><input type="file" accept="image/*" data-f="img"></td><td><input data-f="n" placeholder="Product name" maxlength="120"></td><td><select data-f="c">${CATOPT()}</select></td><td><input data-f="p" type="number" min="1" placeholder="Price"></td><td><input data-f="mrp" type="number" min="1" placeholder="MRP"></td><td><input data-f="stock" type="number" min="0" value="1"></td><td><button type="button" class="bt" data-rm="1" aria-label="Remove row">✕</button></td></tr>`}
+function bulkForm(){
+  return `<div class="cd"><h4>Add multiple products</h4><p style="color:#7a6f6a;font-size:13px;margin-top:4px">Fill one row per product. Rows without a name are skipped; every named row needs a photo and a price. All are saved as Published.</p><div style="overflow-x:auto;margin-top:12px"><table class="bk" style="min-width:760px"><thead><tr><th>Photo</th><th>Name</th><th>Category</th><th>Price (₹)</th><th>MRP (₹)</th><th>Stock</th><th></th></tr></thead><tbody id="bkb">${[0,1,2,3,4].map(bulkRow).join('')}</tbody></table></div><div class="nt" id="bm"></div><div class="ac2"><button type="button" class="bt" id="bar">+ Add row</button><button type="button" class="bt pr" id="bsa">Save all products</button></div></div>`;
+}
+function addView(){
+  return `<div class="hd2"><div><h2>Add product</h2><p>Create a single product, or add several at once</p></div><button class="bt" id="ab">← Back to products</button></div><div class="tb2" style="margin:0 0 16px;display:inline-flex"><button data-at="single" class="${addTab=='single'?'on':''}">Single product</button><button data-at="bulk" class="${addTab=='bulk'?'on':''}">Multiple products</button></div>${addTab=='single'?singleForm():bulkForm()}`;
+}
+function backToList(){view='products';paint()}
+function bindAdd(){
+  const g=id=>document.getElementById(id);
+  g('ab').onclick=backToList;
+  document.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>{addTab=b.dataset.at;paint()});
+  if(addTab=='single'){
+    const f=g('sf');
+    const upd=()=>{
+      urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+      const files=[g('fm').files[0]].concat([...g('fx').files].slice(0,4)).filter(Boolean);
+      g('pv').innerHTML='';
+      files.forEach((fl,i)=>{const u=URL.createObjectURL(fl);urls.push(u);const im=document.createElement('img');im.src=u;im.alt='';g('pv').appendChild(im);if(i==0){g('ppi').innerHTML='';const im2=document.createElement('img');im2.src=u;im2.alt='';g('ppi').appendChild(im2)}});
+      if(!files.length)g('ppi').textContent='No photo yet';
+      g('ppn').textContent=f.n.value||'Product title';
+      const p=Number(f.p.value)||0,m=Number(f.mrp.value)||0;
+      g('ppp').textContent=money(p)+(m>p?'  (MRP '+money(m)+')':'');
+      g('dc').value=m>p&&p?Math.round((m-p)/m*100)+'% off':'—';
+    };
+    f.addEventListener('input',upd);f.addEventListener('change',upd);
+    g('ad1').onclick=backToList;
+    f.querySelectorAll('button[type=submit]').forEach(b=>b.onclick=()=>{f.dataset.mode=b.dataset.mode});
+    f.onsubmit=saveSingle;
+  }else{
+    g('bar').onclick=()=>{const t=g('bkb'),i=t.children.length;t.insertAdjacentHTML('beforeend',bulkRow(i));wireRm()};
+    const wireRm=()=>document.querySelectorAll('#bkb [data-rm]').forEach(b=>b.onclick=()=>{b.closest('tr').remove()});
+    wireRm();
+    g('bsa').onclick=saveBulk;
+  }
+}
+async function saveSingle(e){
+  e.preventDefault();const f=e.target,fd=new FormData(f),mode=f.dataset.mode||'done',m=document.getElementById('am2');
+  const say=(t,bad)=>{m.className='nt '+(bad?'er':'ok');m.textContent=t};
+  const main=fd.get('img');if(!main||!main.size){say('Please add a main photo.',1);return}
+  const p=Number(fd.get('p')),mrp=Number(fd.get('mrp'))||0;
+  if(mrp&&mrp<p){say('MRP should not be lower than the sale price.',1);return}
+  f.querySelectorAll('button').forEach(b=>b.disabled=true);say('Uploading photos…');
+  try{
+    const images=[await A.upload(main)];
+    for(const x of [...document.getElementById('fx').files].slice(0,4))images.push(await A.upload(x));
+    const stock=fd.get('stock')===''?null:Number(fd.get('stock'));
+    await A.call('/admin/products',{method:'POST',body:{name:String(fd.get('n')).trim(),description:String(fd.get('d')||'').trim(),sku:String(fd.get('sku')||'').trim(),category:fd.get('c'),price:p,mrp,stock,status:fd.get('status'),isNew:fd.get('new')=='1',bestSeller:fd.get('bs')=='1',trending:fd.get('tr')=='1',images}});
+    await load();
+    if(mode=='another'){addTab='single';paint();const mm=document.getElementById('am2');if(mm){mm.className='nt ok';mm.textContent='Saved. Add the next product.'}}
+    else{view='products';paint()}
+  }catch(err){say('Could not save: '+err.message,1);f.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+async function saveBulk(){
+  const m=document.getElementById('bm'),btn=document.getElementById('bsa');
+  const say=(t,bad)=>{m.className='nt '+(bad?'er':'ok');m.textContent=t};
+  const items=[];
+  for(const tr of document.querySelectorAll('#bkb tr')){
+    const v=k=>tr.querySelector('[data-f='+k+']');
+    const n=v('n').value.trim();if(!n)continue;
+    const file=v('img').files[0],p=Number(v('p').value),mrp=Number(v('mrp').value)||0;
+    if(!file){say('“'+n+'” needs a photo.',1);return}
+    if(!p){say('“'+n+'” needs a price.',1);return}
+    if(mrp&&mrp<p){say('“'+n+'”: MRP is lower than the sale price.',1);return}
+    items.push({n,file,p,mrp,c:v('c').value,stock:v('stock').value===''?null:Number(v('stock').value)});
+  }
+  if(!items.length){say('Add at least one product name.',1);return}
+  btn.disabled=true;
+  try{
+    let done=0;
+    for(const it of items){
+      say('Saving '+(done+1)+' of '+items.length+'…');
+      const img=await A.upload(it.file);
+      await A.call('/admin/products',{method:'POST',body:{name:it.n,category:it.c,price:it.p,mrp:it.mrp,stock:it.stock,status:'published',isNew:true,images:[img]}});
+      done++;
+    }
+    await load();view='products';paint();
+  }catch(err){say('Stopped after saving some products: '+err.message,1);btn.disabled=false;await load()}
+}
+function authCard(t,sub,body){return `<div class="tw" style="max-width:420px;margin:40px auto;padding:32px"><h3 style="font:700 22px 'DM Sans',sans-serif">${t}</h3><p style="color:#7a6f6a;margin:6px 0 16px;font-size:14px">${sub}</p>${body}</div>`}
+function bindForgot(){
+  const f=document.getElementById('ff'),m=document.getElementById('fm');
+  document.getElementById('fb').onclick=()=>{authView='login';paint()};
+  f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button.pr');b.disabled=true;
+    try{const r=await A.call('/admin/forgot',{method:'POST',body:{email:new FormData(f).get('id')}});m.className='nt ok';m.textContent=r.message;b.disabled=false}
+    catch(er){m.className='nt er';m.textContent=er.message;b.disabled=false}};
+}
+function bindReset(){
+  const f=document.getElementById('rf'),m=document.getElementById('rm');
+  f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);
+    if(fd.get('np')!==fd.get('np2')){m.textContent='The passwords do not match.';return}
+    const b=f.querySelector('button');b.disabled=true;
+    try{await A.call('/admin/reset',{method:'POST',body:{token:resetTok,password:fd.get('np')}});resetTok='';authView='login';history.replaceState(null,'',location.pathname);paint();const lm=document.getElementById('lm');if(lm){lm.className='nt ok';lm.textContent='Password updated. Sign in with your new password.'}}
+    catch(er){m.textContent=er.message;b.disabled=false}};
+}
+function pwHtml(forced){
+  return `<div class="tw" style="max-width:420px;margin:${forced?'40px auto':'0'};padding:32px"><h3 style="font:700 22px 'DM Sans',sans-serif">${forced?'Set a new password':'Change password'}</h3><p style="color:#7a6f6a;margin:6px 0 16px;font-size:14px">${forced?'You are using the default password. Choose a new one to continue.':'Other devices will be signed out.'}</p><form id="pwf"><label>Current password</label><input name="cur" type="password" autocomplete="current-password" required style="width:100%;margin-bottom:12px"><label>New password (min 8 characters)</label><input name="np" type="password" autocomplete="new-password" minlength="8" required style="width:100%;margin-bottom:12px"><label>Repeat new password</label><input name="np2" type="password" autocomplete="new-password" minlength="8" required style="width:100%"><div class="nt er" id="pwm" style="margin-top:10px"></div><div style="display:flex;gap:10px;margin-top:14px"><button class="bt pr" style="flex:1">Save password</button>${forced?'<button type="button" class="bt" id="pwo">Sign out</button>':'<button type="button" class="bt" id="pwc">Cancel</button>'}</div></form></div>`;
+}
+function bindPw(){
+  const f=document.getElementById('pwf');if(!f)return;
+  const g=id=>document.getElementById(id);
+  if(g('pwc'))g('pwc').onclick=()=>{pwOpen=false;paint()};
+  if(g('pwo'))g('pwo').onclick=signOut;
+  f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),m=g('pwm');
+    if(fd.get('np')!==fd.get('np2')){m.textContent='The new passwords do not match.';return}
+    const b=f.querySelector('button');b.disabled=true;
+    try{await A.call('/admin/password',{method:'POST',body:{current:fd.get('cur'),password:fd.get('np')}});pwOpen=false;ready=false;paint();await load();paint()}
+    catch(er){m.textContent=er.message;b.disabled=false}};
+}
+async function signOut(){try{await A.call('/admin/logout',{method:'POST'})}catch(e){}A.logout();isAdm=false;adminInfo=null;pwOpen=false;rows=[];S.orders=[];S.users=[];paint()}
+function paint(){
+  const el=document.getElementById('adm');if(!el)return;
+  if(!ready){el.innerHTML='<div class="em">Loading…</div>';return}
+  if(!isAdm){
+    if(resetTok){el.innerHTML=authCard('Choose a new password','Enter a new password for your admin account.','<form id="rf"><label>New password (min 8 characters)</label><input name="np" type="password" minlength="8" autocomplete="new-password" required style="width:100%;margin-bottom:12px"><label>Repeat new password</label><input name="np2" type="password" minlength="8" autocomplete="new-password" required style="width:100%"><div class="nt er" id="rm" style="margin-top:10px"></div><button class="bt pr" style="width:100%;margin-top:14px">Save new password</button></form>');bindReset();return}
+    if(authView=='forgot'){el.innerHTML=authCard('Forgot password','Enter your admin email and we’ll send a reset link (valid for 30 minutes).','<form id="ff"><label>Admin email</label><input name="id" type="email" autocomplete="username" required style="width:100%"><div class="nt" id="fm" style="margin-top:10px"></div><button class="bt pr" style="width:100%;margin-top:14px">Send reset link</button><button type="button" class="bt" id="fb" style="width:100%;margin-top:8px">Back to sign in</button></form>');bindForgot();return}
+    el.innerHTML='<div class="tw" style="max-width:420px;margin:40px auto;padding:32px"><h3 style="font:700 22px \'DM Sans\',sans-serif">Admin sign in</h3><p style="color:#7a6f6a;margin:6px 0 16px;font-size:14px">RAREVO store management</p><form id="lf"><label>Admin ID</label><input name="id" type="text" autocomplete="username" required style="width:100%;margin-bottom:12px"><label>Password</label><input name="pw" type="password" autocomplete="current-password" required style="width:100%"><div class="nt" id="bk" style="margin-top:10px;font-size:12px">Checking server…</div><div class="nt er" id="lm" style="margin-top:10px">${esc(loadErr)}</div><button class="bt pr" style="width:100%;margin-top:14px">Sign in</button><a href="#" id="fg" style="display:block;text-align:center;margin-top:12px;font-size:13px;color:#6a5f5a;text-decoration:underline">Forgot password?</a></form></div>';
+    document.getElementById('fg').onclick=e=>{e.preventDefault();authView='forgot';paint()};
+    fetch((window.RV_API||'')+'/api/health').then(r=>r.json()).then(()=>{const b=document.getElementById('bk');if(b){b.style.color='#2a7a3b';b.textContent='Server connected'}}).catch(()=>{const b=document.getElementById('bk');if(b){b.style.color='#a11';b.textContent='Cannot reach the backend at '+(window.RV_API||location.origin)+'. Start it with:  cd backend  then  npm run dev'}});
+    document.getElementById('lf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);
+      const b=e.target.querySelector('button');b.disabled=true;
+      try{await A.login(fd.get('id'),fd.get('pw'));ready=false;paint();await load();paint()}
+      catch(er){document.getElementById('lm').textContent=er.message;b.disabled=false}};
+    return}
+  if(adminInfo&&adminInfo.mustChange){el.innerHTML=pwHtml(true);bindPw();return}
+  const name=adminInfo?adminInfo.name:'Store owner';
+  let body;
+  if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
+  el.innerHTML=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>Admin</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  if(pwOpen)bindPw();
+  const am=el.querySelector('.am');
+  const lo=document.getElementById('lo');if(lo)lo.onclick=signOut;const pb=document.getElementById('pw');if(pb)pb.onclick=()=>{pwOpen=true;paint()};
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v=='home'||v=='ch-store'){go('home');return}view=v;sel.clear();note='';paint()});
+  if(view=='products'){
+    const g=id=>document.getElementById(id);
+    g('sq').oninput=e=>{q=e.target.value;shown=25;fill()};
+    g('ct').onchange=e=>{cat=e.target.value;shown=25;fill()};
+    el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;paint()});
+    el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;shown=25;paint()});
+    g('ad').onclick=()=>{addTab='single';view='add';paint()};
+    g('ex').onclick=()=>csv(filtered());
+    g('cm').onclick=()=>{catOpen=true;catNote='';paint()};
+    fill();
+  }
+  el.querySelectorAll('select[data-o]').forEach(sl=>sl.onchange=async()=>{
+    sl.disabled=true;try{const r=await A.call('/admin/orders/'+sl.dataset.o,{method:'PATCH',body:{status:sl.value}});const o=S.orders.find(x=>x.id==sl.dataset.o);if(o)o.status=r.order.status;await load()}catch(er){alert(er.message)}paint()});
+  const ccl=document.getElementById('ccl');if(ccl){ccl.onclick=()=>{catOpen=false;paint()};document.getElementById('cov').onclick=e=>{if(e.target.id=='cov'){catOpen=false;paint()}};
+    document.getElementById('nca').onclick=async()=>{try{await addCategory(document.getElementById('ncn').value);catNote=''}catch(er){catNote=er.message}paint()};
+    el.querySelectorAll('[data-delcat]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete category "'+b.dataset.delcat+'"?'))return;try{await A.call('/admin/categories',{method:'DELETE',body:{name:b.dataset.delcat}});catNote='';await load()}catch(er){catNote=er.message}paint()})}
+  el.querySelectorAll('[data-newcat]').forEach(a=>a.onclick=async e=>{e.preventDefault();const n=prompt('New category name');if(!n)return;try{await addCategory(n);const nm=n.trim().replace(/\s+/g,' ');const sel=a.closest('form').querySelector('select[name=c]');if(![...sel.options].some(o=>o.value==nm))sel.add(new Option(nm,nm));sel.value=nm}catch(er){alert(er.message)}});
+  if(view=='add')bindAdd();
+  if(view=='cart')bindCart();
+  el.querySelectorAll('select[data-p]').forEach(sl=>sl.onchange=async()=>{sl.disabled=true;try{await A.call('/admin/orders/'+sl.dataset.p,{method:'PATCH',body:{paymentStatus:sl.value}});await load()}catch(er){alert(er.message)}paint()});
+  if(modal){
+    document.getElementById('pf').onsubmit=saveProduct;
+    document.getElementById('pc').onclick=()=>{modal=null;paint()};
+    document.getElementById('ov').onclick=e=>{if(e.target.id=='ov'){modal=null;paint()}};
+  }
+}
+pages.admin=function(){setTimeout(async()=>{if(!ready)await load();paint()},0);return `<div class="wrap" style="padding:24px 20px 60px;max-width:1280px"><div class="adm" id="adm"><div class="em">Loading…</div></div></div>`};
+load();
+render();
+})();

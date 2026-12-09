@@ -6,12 +6,14 @@ const A=window.ADM;
 let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='home',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
 let CATROWS=[],catOpen=false,catNote='';
 let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
+let negOK=null;   // does the server support negotiated orders yet? (null = not checked)
 let anp={},aextra='',angnote='',achan='whatsapp';   // negotiation: agreed unit prices, extra discount, note; order channel
 async function load(){
   loadErr='';connErr=null;
   if(!A.token()){isAdm=false;ready=true;return}
   try{
     adminInfo=(await A.call('/admin/me')).admin;isAdm=true;
+    if(negOK===null&&(adminInfo.permissions||[]).includes('orders.write'))A.call('/admin/push').then(()=>{negOK=true;if(view=='cart')paint()}).catch(e=>{negOK=e.status==404?false:true;if(view=='cart')paint()});
     if(adminInfo.mustChange){ready=true;return}
     const get=async(perm,path,key)=>{if(!can(perm))return [];try{return (await A.call(path))[key]}catch(e){if(e.status==401)throw e;errs.push(key+': '+e.message);return []}};
     const errs=[];stats=null;
@@ -151,17 +153,18 @@ function cartView(){
   ${anote?`<div class="em" style="padding:10px;color:#b3261e">${esc(anote)}</div>`:''}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start">
   <div class="tw" style="padding:14px"><input id="aq" placeholder="Search products" value="${esc(aq)}" style="width:100%;margin-bottom:10px"><div>${list.length?list.map(r=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee"><div style="flex:1"><b>${esc(r.name)}</b><small style="display:block">${money(r.price)} · ${r.stock==null?'Unlimited':r.stock+' in stock'}</small></div><button class="bt" data-add="${esc(r.id)}"${r.stock!=null&&inC(r.id)>=r.stock?' disabled':''}>Add</button></div>`).join(''):'<div class="em">No products available. Add products in the Products section.</div>'}</div></div>
-  <div class="tw" style="padding:14px"><h3 style="margin-bottom:8px">Cart (${L.reduce((a,l)=>a+l.q,0)} items)</h3>${L.length?L.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee"><span style="flex:1">${esc(l.r.name)}<small style="display:block">List ${money(l.r.price)}</small></span><input data-np="${esc(l.r.id)}" type="number" min="0" max="${l.r.price}" inputmode="numeric" placeholder="Agreed ₹" title="Agreed price per item (leave empty for list price)" value="${esc(anp[l.r.id]==null?'':anp[l.r.id])}" style="width:92px${agreed(l).bad?';border-color:#b3261e':''}"><button class="bt" data-q="${esc(l.r.id)}:-1">−</button><b>${l.q}</b><button class="bt" data-q="${esc(l.r.id)}:1"${l.r.stock!=null&&l.q>=l.r.stock?' disabled':''}>+</button><b style="min-width:70px;text-align:right">${money(agreed(l).p*l.q)}</b></div>`).join(''):'<div class="em">Cart is empty.</div>'}
+  <div class="tw" style="padding:14px"><h3 style="margin-bottom:8px">Cart (${L.reduce((a,l)=>a+l.q,0)} items)</h3>${L.length?L.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee"><span style="flex:1">${esc(l.r.name)}<small style="display:block">List ${money(l.r.price)}</small><span style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">${[5,10,15].map(p=>`<button class="bt" data-pct="${esc(l.r.id)}:${p}" style="padding:2px 6px;font-size:12px" title="Take ${p}% off the list price">−${p}%</button>`).join('')}<button class="bt" data-pct="${esc(l.r.id)}:0" style="padding:2px 6px;font-size:12px" title="Back to list price">List</button></span></span><input data-np="${esc(l.r.id)}" type="number" min="0" max="${l.r.price}" inputmode="numeric" placeholder="Agreed ₹" title="Agreed price per item (leave empty for list price)" value="${esc(anp[l.r.id]==null?'':anp[l.r.id])}" style="width:92px${agreed(l).bad?';border-color:#b3261e':''}"><button class="bt" data-q="${esc(l.r.id)}:-1">−</button><b>${l.q}</b><button class="bt" data-q="${esc(l.r.id)}:1"${l.r.stock!=null&&l.q>=l.r.stock?' disabled':''}>+</button><b style="min-width:70px;text-align:right">${money(agreed(l).p*l.q)}</b></div>`).join(''):'<div class="em">Cart is empty.</div>'}
   <div style="display:flex;justify-content:space-between;padding:10px 0 2px;border-top:1px solid #ddd;margin-top:6px"><span>List price total</span><b>${money(T.list)}</b></div>
-  <div style="display:grid;gap:8px;margin:8px 0"><label style="display:grid;gap:4px;font-size:13px">Extra discount (₹, optional)<input id="aext" type="number" min="0" inputmode="numeric" placeholder="e.g. 100" value="${esc(aextra)}"${T.bad&&(Number(aextra)||0)>T.neg?' style="border-color:#b3261e"':''}></label><input id="angn" placeholder="Negotiation note, e.g. regular customer, agreed on WhatsApp" maxlength="300" value="${esc(angnote)}"></div>
+  <div style="display:grid;gap:8px;margin:8px 0"><label style="display:grid;gap:4px;font-size:13px">Extra discount (₹, optional)<input id="aext" type="number" min="0" inputmode="numeric" placeholder="e.g. 100" value="${esc(aextra)}"${T.bad&&(Number(aextra)||0)>T.neg?' style="border-color:#b3261e"':''}></label><input id="angn" placeholder="Negotiation note, e.g. regular customer, agreed on WhatsApp" maxlength="300" value="${esc(angnote)}"><div style="display:flex;gap:6px;flex-wrap:wrap">${[50,100,200].map(v=>`<button class="bt" data-ex="${v}" title="Add ₹${v} extra discount">−₹${v}</button>`).join('')}<button class="bt" data-ex="round" title="Take off the last digits so the total is a round hundred">Round off</button><button class="bt" data-ex="clear">Clear negotiation</button></div></div>
+  ${negOK===false?'<div class="em" style="padding:8px;color:#b3261e">The server has not been updated for negotiated prices yet, so they cannot be saved. Orders at list price still work. This switches on automatically once the backend update is live (refresh the page).</div>':''}
   ${T.bad?'<div class="em" style="padding:6px;color:#b3261e">An agreed price must be between ₹0 and the list price, and the extra discount cannot be more than the order value.</div>':''}
-  ${T.saving>0&&!T.bad?`<div style="display:flex;justify-content:space-between;color:#6b1e3a"><span>Negotiated saving</span><b>−${money(T.saving)}</b></div>`:''}
+  ${T.saving>0&&!T.bad?`<div style="display:flex;justify-content:space-between;color:#6b1e3a"><span>Customer saves</span><b>−${money(T.saving)} (${T.list?Math.round(T.saving/T.list*1000)/10:0}%)</b></div>`:''}
   <div style="display:flex;justify-content:space-between;padding:6px 0 10px"><span>Final total</span><b>${money(T.final)}</b></div>
   <div style="display:grid;gap:8px"><input data-c="name" placeholder="Customer name *" value="${cu('name')}"><input data-c="phone" placeholder="Phone (10 digits)" value="${cu('phone')}"><input data-c="email" placeholder="Email (optional)" value="${cu('email')}"><input data-c="address" placeholder="Address (optional)" value="${cu('address')}"><input data-c="city" placeholder="City" value="${cu('city')}"><input data-c="pin" placeholder="PIN" value="${cu('pin')}">
   <select id="achan" title="How did this order come in?">${[['whatsapp','Order via WhatsApp'],['phone','Order via phone call'],['walkin','Walk-in']].map(c=>`<option value="${c[0]}"${c[0]==achan?' selected':''}>${c[1]}</option>`).join('')}</select>
   <select id="apay">${['Cash','UPI','Credit / debit card','Net banking','Cash on delivery'].map(m=>`<option${m==apay?' selected':''}>${m}</option>`).join('')}</select>
   ${apay=='Cash on delivery'?'':`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apaid"${apaid?' checked':''}> Payment received</label>`}
-  <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length&&!T.bad?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
+  <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length&&!T.bad&&!(negOK===false&&T.saving>0)?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
 }
 function bindCart(){
   const el=document.getElementById('adm');
@@ -171,6 +174,8 @@ function bindCart(){
   el.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{anote='';const id=b.dataset.add,l=ac.find(x=>x.id==id);l?l.q++:ac.push({id,q:1});paint()});
   el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{anote='';const[id,d]=b.dataset.q.split(':'),l=ac.find(x=>x.id==id);l.q+=+d;if(l.q<1)ac=ac.filter(x=>x!==l);paint()});
   el.querySelectorAll('[data-np]').forEach(i=>i.onchange=()=>{anp[i.dataset.np]=i.value.trim();paint()});
+  el.querySelectorAll('[data-pct]').forEach(b=>b.onclick=()=>{const[id,pc]=b.dataset.pct.split(':'),r=rows.find(x=>x.id==id);if(!r)return;if(+pc)anp[id]=String(Math.round(r.price*(100-+pc)/100));else delete anp[id];paint()});
+  el.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>{const v=b.dataset.ex,cur=Math.round(Number(aextra)||0);if(v=='clear'){anp={};aextra='';angnote=''}else if(v=='round'){const T=cartTotals(cartLines());if(!T.bad)aextra=String(cur+T.final%100)}else aextra=String(cur+Number(v));paint()});
   g('aext').onchange=e=>{aextra=e.target.value.trim();paint()};
   g('angn').oninput=e=>{angnote=e.target.value};
   g('achan').onchange=e=>{achan=e.target.value};
@@ -195,9 +200,15 @@ async function addCategory(name){
   const r=await A.call('/admin/categories',{method:'POST',body:{name}});
   await load();return r;
 }
+function negStats(os){const c=os.filter(o=>RVNeg.counted(o));const list=c.reduce((a,o)=>a+RVNeg.listOf(o),0),fin=c.reduce((a,o)=>a+(+o.total||0),0);return{n:c.length,list,fin,off:list-fin}}
 function customersView(){
-  const u=S.users;
-  return `<div class="hd2"><div><h2>Customers</h2><p>Registered customer accounts</p></div></div>${kpis()}<div class="tw">${u.length?`<table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Orders</th><th>Spent</th></tr></thead><tbody>${u.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.email)}</td><td>${fmtD(x.createdAt)}</td><td>${x.orders}</td><td>${money(x.spent)}</td></tr>`).join('')}</tbody></table>`:'<div class="em">No customer accounts yet.</div>'}</div>`;
+  const u=S.users,reg=u.map(x=>({x,st:negStats(S.orders.filter(o=>o.userId==x.id))}));
+  const g={};S.orders.filter(o=>o.source=='admin').forEach(o=>{const s2=o.shipping||{},k=(s2.phone||o.customerName||'').toLowerCase().trim()||o.id;(g[k]=g[k]||{name:o.customerName,phone:s2.phone||'',os:[]}).os.push(o)});
+  const walk=Object.values(g).map(c=>({...c,st:negStats(c.os),last:Math.max(...c.os.map(o=>+o.createdAt||0)),ch:[...new Set(c.os.map(o=>({whatsapp:'WhatsApp',phone:'Phone',walkin:'Walk-in'}[o.channel]||'Admin')))].join(', ')})).sort((a,b)=>b.last-a.last);
+  const off=n=>n.off>0?`<span style="color:#6b1e3a">−${money(n.off)} (${n.list?Math.round(n.off/n.list*1000)/10:0}%)</span>`:'—';
+  return `<div class="hd2"><div><h2>Customers</h2><p>Registered accounts, and WhatsApp / phone / walk-in customers from admin orders</p></div></div>${kpis()}
+  <div class="tw"><h3 style="padding:12px 14px 0">Registered customers</h3>${u.length?`<table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Orders</th><th>Spent</th><th>Negotiated off</th></tr></thead><tbody>${reg.map(({x,st})=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.email)}</td><td>${fmtD(x.createdAt)}</td><td>${x.orders}</td><td>${money(x.spent)}</td><td>${off(st)}</td></tr>`).join('')}</tbody></table>`:'<div class="em">No customer accounts yet.</div>'}</div>
+  <div class="tw" style="margin-top:16px"><h3 style="padding:12px 14px 0">WhatsApp / phone / walk-in customers</h3>${walk.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Channel</th><th>Orders</th><th>List price</th><th>Agreed (paid)</th><th>Negotiated off</th><th>Last order</th></tr></thead><tbody>${walk.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.phone||'—')}</td><td>${esc(c.ch)}</td><td>${c.st.n}</td><td>${money(c.st.list)}</td><td><b>${money(c.st.fin)}</b></td><td>${off(c.st)}</td><td>${fmtD(c.last)}</td></tr>`).join('')}</tbody></table>`:'<div class="em">No admin-placed orders yet. Orders you place from the Cart appear here with their negotiated prices.</div>'}</div>`;
 }
 function soonView(n){return `<div class="hd2"><div><h2>${esc(n)}</h2><p>This section isn’t set up yet.</p></div></div><div class="tw"><div class="em">Coming soon.</div></div>`}
 let addTab='single',urls=[];

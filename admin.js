@@ -6,6 +6,7 @@ const A=window.ADM;
 let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='home',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
 let CATROWS=[],catOpen=false,catNote='';
 let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
+let anp={},aextra='',angnote='',achan='whatsapp';   // negotiation: agreed unit prices, extra discount, note; order channel
 async function load(){
   loadErr='';connErr=null;
   if(!A.token()){isAdm=false;ready=true;return}
@@ -138,21 +139,29 @@ function ordersView(){
   const o=S.orders,ST=['pending_payment','placed','processing','shipped','delivered','cancelled'],PS=['pending','paid','cod','failed','refunded','refund_due'],lab=t=>t.replace('_',' ').replace(/^./,c=>c.toUpperCase());
   return `<div class="hd2"><div><h2>Orders</h2><p>Every order placed on the store</p></div></div>${kpis()}<div class="tw">${o.length?`<table><thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>${o.map(x=>`<tr><td><b>#${esc(x.id)}</b></td><td>${fmtD(x.createdAt)}</td><td>${esc(x.customerName)}<small>${esc(x.customerEmail)}</small><small>${esc(x.shipping.phone)} · ${esc(x.shipping.address)}, ${esc(x.shipping.city)} ${esc(x.shipping.pin)}</small></td><td>${x.items.map(i=>esc(i.name)+' ×'+i.qty+(i.size?' ('+esc(i.size)+')':'')).join('<br>')}</td><td><b>${money(x.total)}</b>${x.promo?`<small>${esc(x.promo)} −${money(x.discount)}</small>`:''}</td><td>${esc(x.payment)}<small>${x.source=='admin'?'Admin cart':'Online store'}</small><select data-p="${esc(x.id)}" title="Payment status">${PS.map(s2=>`<option value="${s2}"${s2==x.paymentStatus?' selected':''}>${lab(s2)}</option>`).join('')}</select>${x.gatewayPaymentId?`<small>Razorpay ${esc(x.gatewayPaymentId)}</small>`:''}</td><td><select data-o="${esc(x.id)}">${ST.map(s2=>`<option value="${s2}"${s2==x.status?' selected':''}>${lab(s2)}</option>`).join('')}</select><small>${x.courier||x.trackingId?esc((x.courier||'')+' '+(x.trackingId||'')):'No tracking yet'}</small><button class="bt" data-t="${esc(x.id)}" style="margin-top:6px">${x.trackingId?'Edit tracking':'Add tracking'}</button></td></tr>`).join('')}</tbody></table>`:'<div class="em">No orders yet.</div>'}</div>`;
 }
+/* Agreed (negotiated) unit price for a cart line: the list price unless the admin typed a valid lower one. */
+function agreed(l){const v=anp[l.r.id];if(v===undefined||v==='')return{p:l.r.price,bad:false};const n=Number(v);return(Number.isFinite(n)&&n>=0&&n<=l.r.price)?{p:Math.round(n),bad:false}:{p:l.r.price,bad:true}}
+function cartTotals(L){const list=L.reduce((a,l)=>a+l.r.price*l.q,0),neg=L.reduce((a,l)=>a+agreed(l).p*l.q,0),bad=L.some(l=>agreed(l).bad);let ex=Math.round(Number(aextra)||0);const exBad=ex<0||ex>neg;if(exBad)ex=0;return{list,neg,ex,final:neg-ex,bad:bad||exBad,saving:list-(neg-ex)}}
 function cartLines(){return ac.map(l=>{const r=rows.find(x=>x.id==l.id);return r?{r,q:l.q}:null}).filter(Boolean)}
 function cartView(){
-  const s=aq.trim().toLowerCase(),L=cartLines(),sub=L.reduce((a,l)=>a+l.r.price*l.q,0);
+  const s=aq.trim().toLowerCase(),L=cartLines(),T=cartTotals(L),sub=T.final;
   const list=rows.filter(r=>r.status=='published'&&r.stock!==0&&(!s||r.name.toLowerCase().includes(s))).slice(0,40);
   const inC=id=>(ac.find(x=>x.id==id)||{q:0}).q,cu=k=>esc(acust[k]||'');
   return `<div class="hd2"><div><h2>Cart</h2><p>Build an order for walk-in, phone or WhatsApp customers. Stock is reduced when you place it.</p></div></div>
   ${anote?`<div class="em" style="padding:10px;color:#b3261e">${esc(anote)}</div>`:''}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;align-items:start">
   <div class="tw" style="padding:14px"><input id="aq" placeholder="Search products" value="${esc(aq)}" style="width:100%;margin-bottom:10px"><div>${list.length?list.map(r=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee"><div style="flex:1"><b>${esc(r.name)}</b><small style="display:block">${money(r.price)} · ${r.stock==null?'Unlimited':r.stock+' in stock'}</small></div><button class="bt" data-add="${esc(r.id)}"${r.stock!=null&&inC(r.id)>=r.stock?' disabled':''}>Add</button></div>`).join(''):'<div class="em">No products available. Add products in the Products section.</div>'}</div></div>
-  <div class="tw" style="padding:14px"><h3 style="margin-bottom:8px">Cart (${L.reduce((a,l)=>a+l.q,0)} items)</h3>${L.length?L.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee"><span style="flex:1">${esc(l.r.name)}<small style="display:block">${money(l.r.price)}</small></span><button class="bt" data-q="${esc(l.r.id)}:-1">−</button><b>${l.q}</b><button class="bt" data-q="${esc(l.r.id)}:1"${l.r.stock!=null&&l.q>=l.r.stock?' disabled':''}>+</button><b style="min-width:70px;text-align:right">${money(l.r.price*l.q)}</b></div>`).join(''):'<div class="em">Cart is empty.</div>'}
-  <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #ddd;margin-top:6px"><span>Subtotal</span><b>${money(sub)}</b></div>
+  <div class="tw" style="padding:14px"><h3 style="margin-bottom:8px">Cart (${L.reduce((a,l)=>a+l.q,0)} items)</h3>${L.length?L.map(l=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee"><span style="flex:1">${esc(l.r.name)}<small style="display:block">List ${money(l.r.price)}</small></span><input data-np="${esc(l.r.id)}" type="number" min="0" max="${l.r.price}" inputmode="numeric" placeholder="Agreed ₹" title="Agreed price per item (leave empty for list price)" value="${esc(anp[l.r.id]==null?'':anp[l.r.id])}" style="width:92px${agreed(l).bad?';border-color:#b3261e':''}"><button class="bt" data-q="${esc(l.r.id)}:-1">−</button><b>${l.q}</b><button class="bt" data-q="${esc(l.r.id)}:1"${l.r.stock!=null&&l.q>=l.r.stock?' disabled':''}>+</button><b style="min-width:70px;text-align:right">${money(agreed(l).p*l.q)}</b></div>`).join(''):'<div class="em">Cart is empty.</div>'}
+  <div style="display:flex;justify-content:space-between;padding:10px 0 2px;border-top:1px solid #ddd;margin-top:6px"><span>List price total</span><b>${money(T.list)}</b></div>
+  <div style="display:grid;gap:8px;margin:8px 0"><label style="display:grid;gap:4px;font-size:13px">Extra discount (₹, optional)<input id="aext" type="number" min="0" inputmode="numeric" placeholder="e.g. 100" value="${esc(aextra)}"${T.bad&&(Number(aextra)||0)>T.neg?' style="border-color:#b3261e"':''}></label><input id="angn" placeholder="Negotiation note, e.g. regular customer, agreed on WhatsApp" maxlength="300" value="${esc(angnote)}"></div>
+  ${T.bad?'<div class="em" style="padding:6px;color:#b3261e">An agreed price must be between ₹0 and the list price, and the extra discount cannot be more than the order value.</div>':''}
+  ${T.saving>0&&!T.bad?`<div style="display:flex;justify-content:space-between;color:#6b1e3a"><span>Negotiated saving</span><b>−${money(T.saving)}</b></div>`:''}
+  <div style="display:flex;justify-content:space-between;padding:6px 0 10px"><span>Final total</span><b>${money(T.final)}</b></div>
   <div style="display:grid;gap:8px"><input data-c="name" placeholder="Customer name *" value="${cu('name')}"><input data-c="phone" placeholder="Phone (10 digits)" value="${cu('phone')}"><input data-c="email" placeholder="Email (optional)" value="${cu('email')}"><input data-c="address" placeholder="Address (optional)" value="${cu('address')}"><input data-c="city" placeholder="City" value="${cu('city')}"><input data-c="pin" placeholder="PIN" value="${cu('pin')}">
+  <select id="achan" title="How did this order come in?">${[['whatsapp','Order via WhatsApp'],['phone','Order via phone call'],['walkin','Walk-in']].map(c=>`<option value="${c[0]}"${c[0]==achan?' selected':''}>${c[1]}</option>`).join('')}</select>
   <select id="apay">${['Cash','UPI','Credit / debit card','Net banking','Cash on delivery'].map(m=>`<option${m==apay?' selected':''}>${m}</option>`).join('')}</select>
   ${apay=='Cash on delivery'?'':`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apaid"${apaid?' checked':''}> Payment received</label>`}
-  <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
+  <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length&&!T.bad?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
 }
 function bindCart(){
   const el=document.getElementById('adm');
@@ -161,11 +170,19 @@ function bindCart(){
   el.querySelectorAll('[data-c]').forEach(i=>i.oninput=()=>{acust[i.dataset.c]=i.value});
   el.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{anote='';const id=b.dataset.add,l=ac.find(x=>x.id==id);l?l.q++:ac.push({id,q:1});paint()});
   el.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{anote='';const[id,d]=b.dataset.q.split(':'),l=ac.find(x=>x.id==id);l.q+=+d;if(l.q<1)ac=ac.filter(x=>x!==l);paint()});
+  el.querySelectorAll('[data-np]').forEach(i=>i.onchange=()=>{anp[i.dataset.np]=i.value.trim();paint()});
+  g('aext').onchange=e=>{aextra=e.target.value.trim();paint()};
+  g('angn').oninput=e=>{angnote=e.target.value};
+  g('achan').onchange=e=>{achan=e.target.value};
   g('apay').onchange=e=>{apay=e.target.value;paint()};const pd=g('apaid');if(pd)pd.onchange=e=>{apaid=e.target.checked};
   g('aclear').onclick=()=>{ac=[];paint()};
   g('aplace').onclick=async e=>{e.target.disabled=true;e.target.textContent='Placing…';
-    try{const r=await A.call('/admin/orders',{method:'POST',body:{items:ac.map(l=>({productId:l.id,qty:l.q})),customer:acust,payment:apay,paid:apaid,noShipping:true}});
-      ac=[];acust={};anote='';await load();view='orders';note='Order '+r.order.id+' placed'}catch(er){anote=er.message}paint()};
+    try{const L=cartLines(),T=cartTotals(L);
+      const items=ac.map(l=>{const r=L.find(x=>x.r.id==l.id),a=r?agreed(r):{p:null};return a.p!=null&&a.p<r.r.price?{productId:l.id,qty:l.q,negotiatedPrice:a.p}:{productId:l.id,qty:l.q}});
+      const body={items,customer:acust,payment:apay,paid:apaid,noShipping:true,channel:achan};
+      if(T.ex>0||items.some(i=>i.negotiatedPrice!==undefined))body.negotiation={extraDiscount:T.ex,note:angnote};
+      const r=await A.call('/admin/orders',{method:'POST',body});
+      ac=[];acust={};anp={};aextra='';angnote='';anote='';await load();view='orders';note='Order '+r.order.id+' placed'}catch(er){anote=er.message}paint()};
 }
 function catModal(){
   return `<div class="ov" id="cov"><div class="md"><h3 style="font:700 20px 'DM Sans',sans-serif">Categories</h3><p style="color:#7a6f6a;font-size:13px;margin:4px 0 10px">Categories appear in the store menu and in the product form.</p>
@@ -345,11 +362,12 @@ function paint(){
   const name=adminInfo?adminInfo.name:'Store owner';
   let body;
   if(!allowed(view))body='<div class="em">Access denied. Your role does not include this section. Ask an Owner if you need it.</div>';else if(RVX[view])body=RVX[view].html();else if(view=='home')body=dashView();else if(view=='inventory')body=invView();else if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
-  const html=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  const html=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="nf" style="margin-left:10px">🔔 Alerts</button><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
   patchPage(el,html);
   if(pwOpen)bindPw();
   if(RVX[view]&&allowed(view))RVX[view].bind(el,paint);
   const am=el.querySelector('.am');if(window.RVFX)RVFX.after(el);
+  if(window.RVN)RVN.bind();
   const lo=document.getElementById('lo');if(lo)lo.onclick=signOut;const pb=document.getElementById('pw');if(pb)pb.onclick=()=>{pwOpen=true;paint()};
   el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v=='ch-store'){go('home');return}view=v;sel.clear();note='';paint()});
   if(!can('products.write'))el.querySelectorAll('#ad,#cm').forEach(x=>x.remove());
@@ -389,6 +407,7 @@ function paint(){
   }
 }
 pages.admin=function(){setTimeout(async()=>{if(!ready)await load();paint()},0);return `<div class="wrap" style="padding:0;max-width:none"><div class="adm" id="adm"><div class="em">Loading…</div></div></div>`};
+window.RVAdmin={ready:()=>ready&&isAdm,can,refresh:async()=>{await load();paint()}};
 load();
 render();
 })();

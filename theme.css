@@ -1,10 +1,10 @@
 /* RAREVO admin: dark sidebar + cream cards theme with animations (loads after admin.css) */
 :root{--ln:#e2dfd6;--lime:#d3ec74;--ink:#111;--cream:#ecebe4;--sand:#e4dfcf;--wheat:#f3e8c8}
 html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparent 60%),linear-gradient(160deg,#c9c9cf,#a9a9b3 90%)!important;min-height:100vh}
-.am{grid-template-columns:240px 1fr;background:var(--cream);border:0;border-radius:0;box-shadow:none;min-height:100vh}
+.am{grid-template-columns:240px 1fr;background:var(--cream);border:0;border-radius:0;box-shadow:none;min-height:100vh;overflow:visible;align-items:start}
 .am [hidden]{display:none!important}
 .am .sb2{background:var(--ink);border:0;padding:22px 14px;display:flex;flex-direction:column}
-@media(min-width:1001px){.am .sb2{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:none}.am .sb2::-webkit-scrollbar{display:none}}
+@media(min-width:1001px){.am .sb2{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;scrollbar-width:none}.am .sb2::-webkit-scrollbar{display:none}}
 .am .br{color:#fff;font:500 22px 'DM Sans';letter-spacing:.04em;padding:2px 10px 18px;border-bottom:1px solid #2a2a2a;margin-bottom:10px}
 .am .br i{background:var(--lime)!important;border-radius:50%;width:12px;height:12px;animation:pulse 2s infinite}
 .am .glb{color:#5f5f5a}

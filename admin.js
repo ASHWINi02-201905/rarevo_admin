@@ -3,19 +3,49 @@
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const A=window.ADM;
-let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='products',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
+let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='home',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
 let CATROWS=[],catOpen=false,catNote='';
 let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
 async function load(){
-  loadErr='';
+  loadErr='';connErr=null;
   if(!A.token()){isAdm=false;ready=true;return}
   try{
     adminInfo=(await A.call('/admin/me')).admin;isAdm=true;
     if(adminInfo.mustChange){ready=true;return}
-    const r=await Promise.all([A.call('/admin/products'),A.call('/admin/orders'),A.call('/admin/customers'),A.call('/admin/categories')]);
-    rows=r[0].products;CATROWS=r[3].categories;S.orders=r[1].orders;S.users=r[2].customers;isAdm=true;
-  }catch(e){if(e.status==401){A.setToken('');isAdm=false}else{isAdm=!!A.token()}loadErr=e.message}
+    const get=async(perm,path,key)=>{if(!can(perm))return [];try{return (await A.call(path))[key]}catch(e){if(e.status==401)throw e;errs.push(key+': '+e.message);return []}};
+    const errs=[];stats=null;
+    [rows,S.orders,S.users,CATROWS]=await Promise.all([get('products.read','/admin/products','products'),get('orders.read','/admin/orders','orders'),get('customers.read','/admin/customers','customers'),get('categories.read','/admin/categories','categories')]);
+    if(can('stats.read'))try{const r=await A.call('/admin/stats');stats=r.stats||r}catch(e){if(e.status==401)throw e;errs.push('statistics: '+e.message)}
+    loadErr=errs.join(' · ');
+  }catch(e){isAdm=false;loadErr=e.message;if(e.status==401)A.setToken('');else connErr=e}
   ready=true;
+}
+let stats=null,connErr=null;
+const can=p=>!!(adminInfo&&(adminInfo.permissions||[]).includes(p));
+const NEED={orders:['orders.read'],cart:['orders.write','products.read'],products:['products.read'],add:['products.write','uploads.write'],inventory:['products.read'],customers:['customers.read'],payments:['orders.read'],analytics:['orders.read'],visitors:['customers.read'],admins:['admins.manage'],audit:['admins.manage']};
+const allowed=v=>(NEED[v]||[]).every(can);
+function dashView(){
+  const first=esc(((adminInfo&&adminInfo.name)||'there').split(' ')[0]);
+  const ok=S.orders.filter(o=>o.status!='cancelled'&&o.status!='pending_payment'),rev=ok.reduce((a,o)=>a+(+o.total||0),0),tot=S.orders.length;
+  const fr=f=>tot?S.orders.filter(f).length/tot:0;
+  const ring=(r,p,c)=>{const L=+(2*Math.PI*r).toFixed(1);return `<circle cx="85" cy="85" r="${r}" class="trk"/><circle cx="85" cy="85" r="${r}" class="arc" stroke="${c}" style="--c:${L};--p:${p.toFixed(3)}"/>`};
+  const d=fr(o=>o.status=='delivered'),p=fr(o=>['placed','processing','shipped'].includes(o.status)),x=fr(o=>o.status=='cancelled');
+  const T=[['Add your first product',rows.length>0,'add'],['Create a category',CATROWS.length>0,'products'],['Connect visitor tracking',!!(window.RVV&&RVV.state.ok),'visitors'],['Get your first customer',S.users.length>0,'customers'],['Receive your first order',S.orders.length>0,'orders']];
+  const done=T.filter(t=>t[1]).length,pct=Math.round(done/T.length*100);
+  const st=(c,n,l,s,f)=>`<div class="c c3 st ${c}"><b data-count="${n}" data-fmt="${f||''}">0</b><small>${l}</small><span>${s}</span></div>`;
+  const rl=(t,a,f,e)=>`<div class="c c6 rl"><h3>${t}</h3>${a.length?a.map(y=>`<p>${f(y)}</p>`).join(''):`<div class="em">${e}</div>`}</div>`;
+  let h=`<div class="hello"><div><h1>Hello ${first}</h1><p>Here is your store today</p></div></div><div class="hg">`;
+  if(allowed('visitors'))h+=`<div class="c c4 live"><small><i class="dot"></i>Visitors online now</small><b class="big" data-live="online">—</b><div class="stack" data-live="avatars"></div><p data-live="note">Tracker not connected</p><button class="bt" data-v="visitors" style="margin-top:12px">VIEW ALL</button></div>`;
+  h+=`<div class="c c4"><h3>Orders</h3><div class="rg"><svg viewBox="0 0 170 170">${ring(74,d,'#8fc9a8')+ring(60,p,'#d3ec74')+ring(46,x,'#e0a3c4')}</svg></div><div class="rc"><b data-count="${tot}">0</b><small>ORDERS</small></div><div class="lg"><span style="--k:#8fc9a8">${Math.round(d*100)}% Delivered</span><span style="--k:#d3ec74">${Math.round(p*100)}% Active</span><span style="--k:#e0a3c4">${Math.round(x*100)}% Cancelled</span></div></div>`;
+  h+=`<div class="c c4 tasks"><div class="top"><h3>Setup tasks</h3><b data-count="${pct}">0</b></div><div class="bar"><i style="--w:${pct}%"></i></div>${T.map(t=>`<${allowed(t[2])?'button data-v="'+t[2]+'"':'div'} class="tk${t[1]?' dn':''}">${t[0]}<em>${t[1]?'✓':''}</em></${allowed(t[2])?'button':'div'}>`).join('')}</div>`;
+  h+=st('s1',rows.filter(r=>r.status=='published').length,'Products live',rows.length+' in catalogue')+st('s2',S.orders.length,'Orders',S.orders.filter(o=>o.status=='placed').length+' new')+st('s3',rev,'Revenue','Excludes cancelled','money')+st('s4',S.users.length,'Customers','Registered accounts');
+  if(can('orders.read'))h+=rl('Recent orders',[...S.orders].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt)).slice(0,5),o=>`<span>#${esc(o.id)} · ${esc(o.customerName)}</span><b>${money(o.total)}</b>`,'No orders yet.');
+  if(can('products.read'))h+=rl('Stock alerts',rows.filter(r=>r.stock!=null&&r.stock<=5),r=>`<span>${esc(r.name)}</span><b>${r.stock===0?'Out':r.stock+' left'}</b>`,'No products yet. Add one to start selling.');
+  return h+'</div><div class="qk">'+NAV.filter(n=>NEED[n[0]]&&allowed(n[0])).map(n=>`<button class="bt" data-v="${n[0]}">${n[1]}</button>`).join('')+'</div>';
+}
+function invView(){
+  const w=can('products.write');
+  return `<div class="hd2"><div><h2>Inventory</h2><p>Current stock. A blank value means unlimited (untracked).</p></div></div><div class="tw" style="overflow-x:auto"><table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Status</th><th>Stock</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.sku||'—')}</td><td>${esc(r.category)}</td><td>${esc(r.status)}</td><td>${w?`<input type="number" min="0" step="1" style="width:90px" data-stock="${esc(r.id)}" value="${r.stock==null?'':r.stock}" placeholder="Unlimited" aria-label="Stock for ${esc(r.name)}"> <button class="bt" data-save="${esc(r.id)}">Save</button>`:r.stock==null?'Unlimited':r.stock} ${r.stock===0?'<span class="bdg os">Out of stock</span>':r.stock>0&&r.stock<=5?'<span class="bdg os">Low</span>':''}</td></tr>`).join('')}</tbody></table>${rows.length?'':'<div class="em">No products yet.</div>'}</div>`;
 }
 const fmtD=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
 function model(){
@@ -23,12 +53,13 @@ function model(){
 }
 function filtered(){
   const s=q.trim().toLowerCase();
-  return model().filter(r=>(tab=='all'||(tab=='active'&&r.status=='published')||(tab=='drafts'&&r.status=='draft')||(tab=='archived'&&r.status=='archived'))&&(cat=='All'||r.c==cat)&&(!s||r.n.toLowerCase().includes(s)||r.id.toLowerCase().includes(s)));
+  return model().filter(r=>(tab=='all'||(tab=='active'&&r.status=='published')||(tab=='drafts'&&r.status=='draft')||(tab=='archived'&&r.status=='archived'))&&(cat=='All'||r.c==cat)&&(!s||r.n.toLowerCase().includes(s)||r.id.toLowerCase().includes(s)||String(r.raw.sku||'').toLowerCase().includes(s)));
 }
-const NAV=[['home','Home','⌂'],['orders','Orders','☰'],['cart','Cart','🛒'],['products','Products','▣'],['customers','Customers','☺'],['content','Content','✎'],['finances','Finances','₹'],['analytics','Analytics','▤'],['marketing','Marketing','✦'],['discounts','Discounts','%']];
+const NAV=[['home','Home','⌂'],['visitors','Visitors','◉'],['orders','Orders','☰'],['cart','Cart','🛒'],['products','Products','▣'],['inventory','Inventory','▥'],['customers','Customers','☺'],['content','Content','✎'],['payments','Payments','¤'],['finances','Finances','₹'],['analytics','Analytics','▤'],['marketing','Marketing','✦'],['discounts','Discounts','%'],['admins','Admins','☻'],['audit','Audit log','☷']];
 const CH=[['store','Online Store']];
-function side(){return `<aside class="sb2"><div class="br"><i></i>Rarevo Admin</div><div class="glb">MAIN</div>${NAV.map(n=>`<button class="nv${view==n[0]||(view=='add'&&n[0]=='products')?' on':''}" data-v="${n[0]}"><span>${n[2]}</span>${n[1]}${n[0]=='orders'&&S.orders.length?`<em>${S.orders.length}</em>`:''}${n[0]=='cart'&&ac.length?`<em>${ac.reduce((a,x)=>a+x.q,0)}</em>`:''}</button>`).join('')}<div class="glb">SALES CHANNELS</div>${CH.map(n=>`<button class="nv" data-v="ch-${n[0]}"><span>▢</span>${n[1]}</button>`).join('')}</aside>`}
+function side(){return `<aside class="sb2"><div class="br"><i></i>RAREVO</div><div class="glb">MAIN</div>${NAV.filter(n=>allowed(n[0])).map(n=>`<button class="nv${view==n[0]||(view=='add'&&n[0]=='products')?' on':''}" data-v="${n[0]}"><span>${n[2]}</span>${n[1]}${n[0]=='orders'&&S.orders.length?`<em>${S.orders.length}</em>`:''}${n[0]=='visitors'?'<em class="lv" data-live="badge" hidden></em>':''}${n[0]=='cart'&&ac.length?`<em>${ac.reduce((a,x)=>a+x.q,0)}</em>`:''}</button>`).join('')}<div class="glb">SALES CHANNELS</div>${CH.map(n=>`<button class="nv" data-v="ch-${n[0]}"><span>▢</span>${n[1]}</button>`).join('')}</aside>`}
 function kpis(){
+  if(!can('stats.read'))return '';
   const m=model(),rev=S.orders.filter(o=>o.status!='cancelled'&&o.status!='pending_payment').reduce((a,o)=>a+(+o.total||0),0);
   return `<div class="kp"><div class="kc"><small>Total products</small><b>${m.length}</b><span>${rows.filter(r=>r.status=='published').length} published</span></div><div class="kc"><small>Total revenue</small><b>${money(rev)}</b><span>Excludes cancelled orders</span></div><div class="kc"><small>Total orders</small><b>${S.orders.length}</b><span>${S.orders.filter(o=>o.status=='placed').length} new</span></div><div class="kc"><small>Customers</small><b>${S.users.length}</b><span>Registered accounts</span></div></div>`;
 }
@@ -54,7 +85,7 @@ function tableHtml(){
 function bulkHtml(){
   if(!sel.size)return '';
   if(note=='confirm')return `<div class="sn">Delete ${sel.size} product${sel.size>1?'s':''}? This cannot be undone.<button class="bt pr" id="bdy">Yes, delete</button><button class="bt" id="bdn">Cancel</button></div>`;
-  return `<div class="sn"><b>${sel.size} selected</b><button class="bt" id="bex">Export</button><button class="bt" id="bed">Edit info</button><button class="bt" id="bbs">★ Best seller</button><button class="bt" id="bnb">Remove best seller</button><button class="bt" id="bde">Delete</button><button class="bt" id="bcl" aria-label="Clear selection">✕</button>${note&&note!='confirm'?`<span style="color:#a11;font-size:12px">${esc(note)}</span>`:''}</div>`;
+  return `<div class="sn"><b>${sel.size} selected</b><button class="bt" id="bex">Export</button>${can('products.write')?`<button class="bt" id="bed">Edit info</button><button class="bt" id="bbs">★ Best seller</button><button class="bt" id="bnb">Remove best seller</button><button class="bt" id="bde">Delete</button>`:''}<button class="bt" id="bcl" aria-label="Clear selection">✕</button>${note&&note!='confirm'?`<span style="color:#a11;font-size:12px">${esc(note)}</span>`:''}</div>`;
 }
 function modalHtml(){
   if(!modal)return '';
@@ -101,7 +132,7 @@ function fill(){
   };
 }
 function productsView(){
-  return `<div class="hd2"><div><h2>Products</h2><p>Manage inventory, pricing and availability across your store</p></div><div style="display:flex;gap:10px"><button class="bt" id="cm">Categories</button><button class="bt" id="ex">⤓ Export</button><button class="bt pr" id="ad">+ Add product</button></div></div>${kpis()}<div class="tl"><input class="sq" id="sq" placeholder="Search by product name or ID" value="${esc(q)}"><select id="ct"><option value="All">Filter: all categories</option>${CATROWS.map(c=>`<option${cat==c.name?' selected':''}>${esc(c.name)}</option>`).join('')}</select><div class="vt"><button data-m="grid" class="${mode=='grid'?'on':''}" aria-label="Grid view">▦</button><button data-m="list" class="${mode=='list'?'on':''}" aria-label="List view">☰</button></div><div class="tb2">${[['all','All'],['active','Active'],['drafts','Drafts'],['archived','Archived']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${t[1]}</button>`).join('')}</div></div><div class="tw" id="tbl"></div><div id="bulk"></div>`;
+  return `<div class="hd2"><div><h2>Products</h2><p>Manage inventory, pricing and availability across your store</p></div><div style="display:flex;gap:10px"><button class="bt" id="cm">Categories</button><button class="bt" id="ex">⤓ Export</button><button class="bt pr" id="ad">+ Add product</button></div></div>${kpis()}<div class="tl"><input class="sq" id="sq" placeholder="Search by product name, SKU or ID" value="${esc(q)}"><select id="ct"><option value="All">Filter: all categories</option>${(can('categories.read')?CATROWS.map(c=>c.name):[...new Set(rows.map(r=>r.category))]).map(c=>`<option${cat==c?' selected':''}>${esc(c)}</option>`).join('')}</select><div class="vt"><button data-m="grid" class="${mode=='grid'?'on':''}" aria-label="Grid view">▦</button><button data-m="list" class="${mode=='list'?'on':''}" aria-label="List view">☰</button></div><div class="tb2">${[['all','All'],['active','Active'],['drafts','Drafts'],['archived','Archived']].map(t=>`<button data-t="${t[0]}" class="${tab==t[0]?'on':''}">${t[1]}</button>`).join('')}</div></div><div class="tw" id="tbl"></div><div id="bulk"></div>`;
 }
 function ordersView(){
   const o=S.orders,ST=['pending_payment','placed','processing','shipped','delivered','cancelled'],PS=['pending','paid','cod','failed','refunded','refund_due'],lab=t=>t.replace('_',' ').replace(/^./,c=>c.toUpperCase());
@@ -274,10 +305,15 @@ function bindPw(){
     try{await A.call('/admin/password',{method:'POST',body:{current:fd.get('cur'),password:fd.get('np')}});pwOpen=false;ready=false;paint();await load();paint()}
     catch(er){m.textContent=er.message;b.disabled=false}};
 }
-async function signOut(){try{await A.call('/admin/logout',{method:'POST'})}catch(e){}A.logout();isAdm=false;adminInfo=null;pwOpen=false;rows=[];S.orders=[];S.users=[];paint()}
+async function signOut(){try{await A.call('/admin/logout',{method:'POST'})}catch(e){}A.logout();isAdm=false;adminInfo=null;pwOpen=false;rows=[];S.orders=[];S.users=[];CATROWS=[];stats=null;ac=[];acust={};modal=null;catOpen=false;sel.clear();view='home';loadErr='';paint()}
 function paint(){
   const el=document.getElementById('adm');if(!el)return;
   if(!ready){el.innerHTML='<div class="em">Loading…</div>';return}
+  if(connErr){
+    el.innerHTML=authCard(connErr.status?'Could not check your session':'Cannot connect to the server',esc(connErr.message),'<p style="margin-bottom:14px;font-size:14px">Your sign-in is saved. Try again when the server is available.</p><button class="bt pr" id="rt">Try again</button> <button class="bt" id="so">Sign out</button>');
+    document.getElementById('rt').onclick=async()=>{ready=false;paint();await load();paint()};
+    document.getElementById('so').onclick=()=>{connErr=null;signOut()};
+    return}
   if(!isAdm){
     if(resetTok){el.innerHTML=authCard('Choose a new password','Enter a new password for your admin account.','<form id="rf"><label>New password (min 8 characters)</label><input name="np" type="password" minlength="8" autocomplete="new-password" required style="width:100%;margin-bottom:12px"><label>Repeat new password</label><input name="np2" type="password" minlength="8" autocomplete="new-password" required style="width:100%"><div class="nt er" id="rm" style="margin-top:10px"></div><button class="bt pr" style="width:100%;margin-top:14px">Save new password</button></form>');bindReset();return}
     if(authView=='forgot'){el.innerHTML=authCard('Forgot password','Enter your admin email and we’ll send a reset link (valid for 30 minutes).','<form id="ff"><label>Admin email</label><input name="id" type="email" autocomplete="username" required style="width:100%"><div class="nt" id="fm" style="margin-top:10px"></div><button class="bt pr" style="width:100%;margin-top:14px">Send reset link</button><button type="button" class="bt" id="fb" style="width:100%;margin-top:8px">Back to sign in</button></form>');bindForgot();return}
@@ -292,32 +328,42 @@ function paint(){
   if(adminInfo&&adminInfo.mustChange){el.innerHTML=pwHtml(true);bindPw();return}
   const name=adminInfo?adminInfo.name:'Store owner';
   let body;
-  if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
-  el.innerHTML=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>Admin</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  if(!allowed(view))body='<div class="em">Access denied. Your role does not include this section. Ask an Owner if you need it.</div>';else if(RVX[view])body=RVX[view].html();else if(view=='home')body=dashView();else if(view=='inventory')body=invView();else if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
+  el.innerHTML=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
   if(pwOpen)bindPw();
-  const am=el.querySelector('.am');
+  if(RVX[view]&&allowed(view))RVX[view].bind(el,paint);
+  const am=el.querySelector('.am');if(window.RVFX)RVFX.after(el);
   const lo=document.getElementById('lo');if(lo)lo.onclick=signOut;const pb=document.getElementById('pw');if(pb)pb.onclick=()=>{pwOpen=true;paint()};
-  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v=='home'||v=='ch-store'){go('home');return}view=v;sel.clear();note='';paint()});
-  if(view=='products'){
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v=='ch-store'){go('home');return}view=v;sel.clear();note='';paint()});
+  if(!can('products.write'))el.querySelectorAll('#ad,#cm').forEach(x=>x.remove());
+  if(!can('orders.write'))el.querySelectorAll('select[data-o],select[data-p]').forEach(x=>x.disabled=true);
+  el.querySelectorAll('[data-save]').forEach(b=>b.onclick=async()=>{
+    const i=el.querySelector(`[data-stock="${b.dataset.save}"]`),v=i.value,n=Number(v);
+    if(i.validity.badInput||(v!==''&&(!Number.isInteger(n)||n<0))){alert('Enter a whole number of 0 or more, or leave blank for unlimited.');return}
+    b.disabled=true;
+    try{await A.call('/admin/products/'+b.dataset.save,{method:'PUT',body:{stock:v===''?null:n}});await load();paint();alert('Stock saved')}
+    catch(e){alert(e.message);if(e.status==401){await load();paint()}else b.disabled=false}});
+  if(view=='products'&&allowed(view)){
     const g=id=>document.getElementById(id);
     g('sq').oninput=e=>{q=e.target.value;shown=25;fill()};
     g('ct').onchange=e=>{cat=e.target.value;shown=25;fill()};
     el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;paint()});
     el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;shown=25;paint()});
-    g('ad').onclick=()=>{addTab='single';view='add';paint()};
+    if(g('ad'))g('ad').onclick=()=>{addTab='single';view='add';paint()};
     g('ex').onclick=()=>csv(filtered());
-    g('cm').onclick=()=>{catOpen=true;catNote='';paint()};
+    if(g('cm'))g('cm').onclick=()=>{catOpen=true;catNote='';paint()};
     fill();
   }
   el.querySelectorAll('select[data-o]').forEach(sl=>sl.onchange=async()=>{
+    if(['cancelled','delivered'].includes(sl.value)&&!confirm('Mark this order as '+sl.value+'?'))return paint();
     sl.disabled=true;try{const r=await A.call('/admin/orders/'+sl.dataset.o,{method:'PATCH',body:{status:sl.value}});const o=S.orders.find(x=>x.id==sl.dataset.o);if(o)o.status=r.order.status;await load()}catch(er){alert(er.message)}paint()});
   const ccl=document.getElementById('ccl');if(ccl){ccl.onclick=()=>{catOpen=false;paint()};document.getElementById('cov').onclick=e=>{if(e.target.id=='cov'){catOpen=false;paint()}};
     document.getElementById('nca').onclick=async()=>{try{await addCategory(document.getElementById('ncn').value);catNote=''}catch(er){catNote=er.message}paint()};
     el.querySelectorAll('[data-delcat]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete category "'+b.dataset.delcat+'"?'))return;try{await A.call('/admin/categories',{method:'DELETE',body:{name:b.dataset.delcat}});catNote='';await load()}catch(er){catNote=er.message}paint()})}
   el.querySelectorAll('[data-newcat]').forEach(a=>a.onclick=async e=>{e.preventDefault();const n=prompt('New category name');if(!n)return;try{await addCategory(n);const nm=n.trim().replace(/\s+/g,' ');const sel=a.closest('form').querySelector('select[name=c]');if(![...sel.options].some(o=>o.value==nm))sel.add(new Option(nm,nm));sel.value=nm}catch(er){alert(er.message)}});
-  if(view=='add')bindAdd();
-  if(view=='cart')bindCart();
-  el.querySelectorAll('select[data-p]').forEach(sl=>sl.onchange=async()=>{sl.disabled=true;try{await A.call('/admin/orders/'+sl.dataset.p,{method:'PATCH',body:{paymentStatus:sl.value}});await load()}catch(er){alert(er.message)}paint()});
+  if(view=='add'&&allowed(view))bindAdd();
+  if(view=='cart'&&allowed(view))bindCart();
+  el.querySelectorAll('select[data-p]').forEach(sl=>sl.onchange=async()=>{if(['refunded','refund_due','failed'].includes(sl.value)&&!confirm('Set payment to '+sl.value+'?'))return paint();sl.disabled=true;try{await A.call('/admin/orders/'+sl.dataset.p,{method:'PATCH',body:{paymentStatus:sl.value}});await load()}catch(er){alert(er.message)}paint()});
   if(modal){
     document.getElementById('pf').onsubmit=saveProduct;
     document.getElementById('pc').onclick=()=>{modal=null;paint()};

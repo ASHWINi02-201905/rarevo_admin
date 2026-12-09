@@ -49,3 +49,10 @@
 .am .bk td{padding:8px 10px}.am .bk input:not([type=checkbox]),.am .bk select{width:100%;border:1px solid var(--ln);border-radius:8px;padding:8px 10px;background:#fff;font-size:13px}
 @media(max-width:900px){.am .ag{grid-template-columns:1fr}}
 @media(max-width:900px){.am{grid-template-columns:1fr}.am .sb2{display:flex;overflow-x:auto;gap:4px;padding:10px;border-right:0;border-bottom:1px solid var(--ln)}.am .br,.am .glb{display:none}.am .nv{width:auto;white-space:nowrap}.am .kp{grid-template-columns:repeat(2,1fr)}.am .tb2{margin-left:0}.am .g3{grid-template-columns:1fr}}
+/* purple accent and filter bar */
+.am .bt.pr,.am .br i,.am .av{background:#5b3fd1;border-color:#5b3fd1}
+.am .fx{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
+.am .fx label{display:grid;gap:4px;font-size:12px}
+.am .fx input,.am .fx select{border:1px solid var(--ln);border-radius:8px;padding:8px;background:#fff;max-width:180px}
+.am .bars{display:flex;align-items:flex-end;gap:3px;height:160px;margin:12px 0 4px}
+.am .bars i{flex:1;max-width:36px;min-height:2px;background:#5b3fd1;border-radius:4px 4px 0 0}

@@ -306,6 +306,22 @@ function bindPw(){
     catch(er){m.textContent=er.message;b.disabled=false}};
 }
 async function signOut(){try{await A.call('/admin/logout',{method:'POST'})}catch(e){}A.logout();isAdm=false;adminInfo=null;pwOpen=false;rows=[];S.orders=[];S.users=[];CATROWS=[];stats=null;ac=[];acust={};modal=null;catOpen=false;sel.clear();view='home';loadErr='';paint()}
+let lastView=null;
+/* Update the page in place: the sidebar and top bar stay on screen, only the page area changes. */
+function patchPage(el,html){
+  const nx=document.createElement('div');nx.innerHTML=html;const nam=nx.firstElementChild,cur=el.querySelector(':scope>.am');
+  const changed=lastView!==view;lastView=view;
+  const csb=cur&&cur.querySelector(':scope>.sb2'),nsb=nam.querySelector(':scope>.sb2');
+  if(!cur||!csb||csb.children.length!==nsb.children.length){el.innerHTML='';el.appendChild(nam);const m=nam.querySelector(':scope>.mn');if(m&&changed)m.classList.add('sw');return}
+  const strip=b=>{const c=b.cloneNode(true);c.querySelectorAll('em.lv').forEach(x=>x.remove());return c.innerHTML};
+  [...nsb.children].forEach((nb,i)=>{const cb=csb.children[i];
+    if(cb.className!==nb.className)cb.className=nb.className;
+    if(nb.tagName=='BUTTON'&&strip(cb)!==strip(nb)){const live=cb.querySelector('em.lv');nb.querySelector('em.lv')&&live&&nb.querySelector('em.lv').replaceWith(live);cb.replaceWith(nb)}});
+  const nm=nam.querySelector(':scope>.mn');if(changed)nm.classList.add('sw');
+  cur.querySelector(':scope>.mn').replaceWith(nm);
+  [...cur.children].forEach(c=>{if(c!==csb&&c!==nm)c.remove()});
+  [...nam.children].forEach(c=>{if(c!==nsb&&c!==nm)cur.appendChild(c)});
+}
 function paint(){
   const el=document.getElementById('adm');if(!el)return;
   if(!ready){el.innerHTML='<div class="em">Loading…</div>';return}
@@ -329,7 +345,8 @@ function paint(){
   const name=adminInfo?adminInfo.name:'Store owner';
   let body;
   if(!allowed(view))body='<div class="em">Access denied. Your role does not include this section. Ask an Owner if you need it.</div>';else if(RVX[view])body=RVX[view].html();else if(view=='home')body=dashView();else if(view=='inventory')body=invView();else if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
-  el.innerHTML=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  const html=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  patchPage(el,html);
   if(pwOpen)bindPw();
   if(RVX[view]&&allowed(view))RVX[view].bind(el,paint);
   const am=el.querySelector('.am');if(window.RVFX)RVFX.after(el);
@@ -370,7 +387,7 @@ function paint(){
     document.getElementById('ov').onclick=e=>{if(e.target.id=='ov'){modal=null;paint()}};
   }
 }
-pages.admin=function(){setTimeout(async()=>{if(!ready)await load();paint()},0);return `<div class="wrap" style="padding:24px 20px 60px;max-width:1280px"><div class="adm" id="adm"><div class="em">Loading…</div></div></div>`};
+pages.admin=function(){setTimeout(async()=>{if(!ready)await load();paint()},0);return `<div class="wrap" style="padding:0;max-width:none"><div class="adm" id="adm"><div class="em">Loading…</div></div></div>`};
 load();
 render();
 })();

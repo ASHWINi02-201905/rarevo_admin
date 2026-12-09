@@ -1,9 +1,10 @@
 /* RAREVO admin: dark sidebar + cream cards theme with animations (loads after admin.css) */
 :root{--ln:#e2dfd6;--lime:#d3ec74;--ink:#111;--cream:#ecebe4;--sand:#e4dfcf;--wheat:#f3e8c8}
 html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparent 60%),linear-gradient(160deg,#c9c9cf,#a9a9b3 90%)!important;min-height:100vh}
-.am{grid-template-columns:240px 1fr;background:var(--cream);border:6px solid var(--ink);border-radius:30px;box-shadow:0 40px 90px #0004;min-height:720px;animation:pop .6s cubic-bezier(.2,.8,.2,1) both}
+.am{grid-template-columns:240px 1fr;background:var(--cream);border:0;border-radius:0;box-shadow:none;min-height:100vh}
 .am [hidden]{display:none!important}
 .am .sb2{background:var(--ink);border:0;padding:22px 14px;display:flex;flex-direction:column}
+@media(min-width:1001px){.am .sb2{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:none}.am .sb2::-webkit-scrollbar{display:none}}
 .am .br{color:#fff;font:500 22px 'DM Sans';letter-spacing:.04em;padding:2px 10px 18px;border-bottom:1px solid #2a2a2a;margin-bottom:10px}
 .am .br i{background:var(--lime)!important;border-radius:50%;width:12px;height:12px;animation:pulse 2s infinite}
 .am .glb{color:#5f5f5a}
@@ -25,9 +26,8 @@ html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparen
 .am .kc,.am .tw,.am .cd,.am .c{border:0;border-radius:24px;background:#fff;box-shadow:0 4px 18px #0000000d}
 .am .kc{transition:.25s}.am .kc:hover,.am .c:hover{transform:translateY(-4px);box-shadow:0 14px 30px #0000001a}
 .am .tw tr{transition:background .2s}.am .tw tbody tr:hover{background:#f6f4ee}
-.am .mn>*:not(.tp){animation:up .55s cubic-bezier(.2,.8,.2,1) both}
-.am .mn>*:nth-child(3){animation-delay:.05s}.am .mn>*:nth-child(4){animation-delay:.1s}.am .mn>*:nth-child(5){animation-delay:.15s}
-.am tbody tr{animation:up .45s both}.am tbody tr:nth-child(2){animation-delay:.04s}.am tbody tr:nth-child(3){animation-delay:.08s}.am tbody tr:nth-child(4){animation-delay:.12s}.am tbody tr:nth-child(5){animation-delay:.16s}
+/* Only the page area fades in, and only when you switch pages. The sidebar and top bar stay still. */
+.am .mn.sw>*:not(.tp){animation:fade .25s ease-out both}
 .adm>.tw{border:0;border-radius:28px;box-shadow:0 30px 70px #0003;animation:pop .6s both;background:#fff}
 .adm .bt.pr{background:#111;color:#d3ec74;border:0;border-radius:999px;padding:11px}
 /* home */
@@ -54,13 +54,14 @@ html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparen
 .am .tk em{margin-left:auto;width:22px;height:22px;border-radius:50%;border:1.5px solid #111;display:grid;place-items:center;font-size:12px;font-style:normal}.am .tk.dn em{background:#111;color:var(--lime);animation:pop .5s both}
 .am .st b{font:700 56px/1 'DM Sans';letter-spacing:-.05em;display:block}.am .st small{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-top:12px}.am .st span{font-size:12px;color:#6a625a}
 .am .st.s2{background:var(--wheat)}.am .st.s3{background:var(--sand)}.am .st.s4{background:linear-gradient(145deg,#d9d6cb,#f1efe6)}
-.am .rl p{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #0000000d;font-size:13px;animation:up .5s both}
+.am .rl p{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid #0000000d;font-size:13px}
 .am .rl .em{padding:18px}
 .am .qk{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
 /* visitors */
 .am .vtn{display:flex;align-items:center;gap:10px;font-weight:600}.am .vtn i{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 12px 'DM Sans';font-style:normal}
 .am .vst{border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600}.am .vst.si{background:#e3f5e8;color:#1b7a3d}.am .vst.gu{background:#efece7;color:#6a5f5a}
 .am tr.fresh{animation:flash 1.6s both}.am .bump{animation:bump .5s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes draw{to{stroke-dashoffset:calc(var(--c)*(1 - var(--p)))}}
@@ -69,5 +70,5 @@ html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparen
 @keyframes pulse{50%{opacity:.55}}
 @keyframes flash{0%{background:#d3ec7488}100%{background:transparent}}
 @keyframes bump{40%{transform:scale(1.18)}}
-@media(max-width:1000px){.am .c4,.am .c3,.am .c6{grid-column:span 12}.am .hello h1{font-size:32px}.am .sb2{flex-direction:row}.am{border-width:3px;border-radius:20px}.am .nv.on::before{display:none}}
+@media(max-width:1000px){.am{grid-template-columns:minmax(0,1fr)}.am .sb2{flex-direction:row;position:sticky;top:0;z-index:5;align-items:center;gap:6px;overflow-x:auto;padding:10px 12px;scrollbar-width:none}.am .sb2::-webkit-scrollbar{display:none}.am .sb2 .br{border:0;margin:0;padding:0 10px 0 4px;flex:none;font-size:18px}.am .sb2 .glb{display:none}.am .sb2 .nv{flex:none;width:auto;white-space:nowrap;padding:8px 12px}.am .mn{padding:0 14px 24px}.am .tp{flex-wrap:wrap;gap:10px}.am .tp input{max-width:none;min-width:0}.am .me{margin-left:0;width:100%;flex-wrap:wrap}.am .c4,.am .c3,.am .c6{grid-column:span 12}.am .hello h1{font-size:32px}.am .live .big{font-size:64px}.am .nv.on::before{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}

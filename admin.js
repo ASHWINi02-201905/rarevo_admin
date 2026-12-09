@@ -4,7 +4,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const A=window.ADM;
 let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[])[1]||'',adminInfo=null,pwOpen=false,rows=[],isAdm=false,ready=false,loadErr='',view='home',tab='all',q='',cat='All',mode='list',sel=new Set(),modal=null,shown=25,note='';
-let CATROWS=[],catOpen=false,catNote='';
+let CATROWS=[],catOpen=false,catNote='',gq='';
 let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
 let negOK=null;   // does the server support negotiated orders yet? (null = not checked)
 let anp={},aextra='',angnote='',achan='whatsapp';   // negotiation: agreed unit prices, extra discount, note; order channel
@@ -350,6 +350,31 @@ function patchPage(el,html){
   [...cur.children].forEach(c=>{if(c!==csb&&c!==nm)c.remove()});
   [...nam.children].forEach(c=>{if(c!==nsb&&c!==nm)cur.appendChild(c)});
 }
+
+function gsFind(){
+  const t=gq.trim().toLowerCase();if(!t)return [];
+  const has=(...a)=>a.join(' ').toLowerCase().includes(t),out=[];
+  NAV.filter(n=>allowed(n[0])&&n[1].toLowerCase().includes(t)).slice(0,3).forEach(n=>out.push({g:'Pages',a:n[1],b:'Open section',v:n[0]}));
+  if(can('products.read'))rows.filter(r=>has(r.name,r.id,r.sku,r.category)).slice(0,5).forEach(r=>out.push({g:'Products',a:r.name,b:(r.sku||r.id)+(r.category?' · '+r.category:''),v:'products',pq:r.name}));
+  if(can('orders.read'))S.orders.filter(o=>has(o.id,o.customerName,o.customerEmail,(o.shipping&&o.shipping.phone)||'')).slice(0,5).forEach(o=>out.push({g:'Orders',a:'#'+o.id+' · '+(o.customerName||''),b:money(o.total)+' · '+(o.status||''),v:'orders'}));
+  if(can('customers.read'))S.users.filter(u=>has(u.name,u.email)).slice(0,5).forEach(u=>out.push({g:'Customers',a:u.name||'',b:u.email||'',v:'customers'}));
+  return out;
+}
+function gsHtml(){
+  const r=gsFind();if(!gq.trim())return '';
+  if(!r.length)return '<div class="gse">No results for “'+esc(gq.trim())+'”</div>';
+  let last='';return r.map((x,i)=>(x.g!=last?(last=x.g,'<div class="gsg">'+x.g+'</div>'):'')+'<button type="button" class="gsi" data-gi="'+i+'"><b>'+esc(x.a)+'</b><small>'+esc(x.b)+'</small></button>').join('');
+}
+function gsGo(x){if(!x)return;view=x.v;if(x.pq!=null){q=x.pq;tab='all';cat='All';shown=25}sel.clear();note='';gq='';paint()}
+function gsBind(el){
+  const i=el.querySelector('#gs'),b=el.querySelector('#gsr');if(!i||!b)return;
+  const bindItems=()=>b.querySelectorAll('[data-gi]').forEach(x=>x.onclick=()=>gsGo(gsFind()[+x.dataset.gi]));
+  bindItems();
+  i.oninput=()=>{gq=i.value;b.innerHTML=gsHtml();b.hidden=!gq.trim();bindItems()};
+  i.onfocus=()=>{if(gq.trim())b.hidden=false};
+  i.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();gsGo(gsFind()[0])}else if(e.key=='Escape'){gq='';i.value='';b.hidden=true}};
+  if(!window.__gsDoc){window.__gsDoc=1;document.addEventListener('click',e=>{const r=document.getElementById('gsr');if(r&&!e.target.closest('.gsw'))r.hidden=true})}
+}
 function paint(){
   const el=document.getElementById('adm');if(!el)return;
   if(!ready){el.innerHTML='<div class="em">Loading…</div>';return}
@@ -373,8 +398,9 @@ function paint(){
   const name=adminInfo?adminInfo.name:'Store owner';
   let body;
   if(!allowed(view))body='<div class="em">Access denied. Your role does not include this section. Ask an Owner if you need it.</div>';else if(RVX[view])body=RVX[view].html();else if(view=='home')body=dashView();else if(view=='inventory')body=invView();else if(view=='add')body=addView();else if(view=='products')body=productsView();else if(view=='orders')body=ordersView();else if(view=='customers')body=customersView();else if(view=='cart')body=cartView();else{const n=NAV.find(x=>x[0]==view);body=soonView(n?n[1]:view=='ch-pos'?'Point of Sale':'Section')}
-  const html=`<div class="am">${side()}<main class="mn"><div class="tp"><input placeholder="Search" id="gs" aria-label="Search" disabled style="opacity:.6"><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="nf" style="margin-left:10px">🔔 Alerts</button><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
+  const html=`<div class="am">${side()}<main class="mn"><div class="tp"><div class="gsw"><input placeholder="Search products, orders, customers, pages" id="gs" aria-label="Search" autocomplete="off" value="${esc(gq)}"><div class="gsr" id="gsr"${gq.trim()?'':' hidden'}>${gsHtml()}</div></div><div class="me"><div><b>${esc(name)}</b><small>${esc(adminInfo.roleLabel||'')} · ${esc(adminInfo.email||'')}</small></div><div class="av">A</div><button class="bt" id="nf" style="margin-left:10px">🔔 Alerts</button><button class="bt" id="pw" style="margin-left:10px">Password</button><button class="bt" id="lo" style="margin-left:6px">Sign out</button></div></div>${loadErr?`<div class="nt er" role="alert">${esc(loadErr)}</div>`:''}${body}</main>${modalHtml()}${catOpen?catModal():''}${pwOpen?'<div class="ov" id="pov"><div class="md">'+pwHtml(false)+'</div></div>':''}</div>`;
   patchPage(el,html);
+  gsBind(el);
   if(pwOpen)bindPw();
   if(RVX[view]&&allowed(view))RVX[view].bind(el,paint);
   const am=el.querySelector('.am');if(window.RVFX)RVFX.after(el);

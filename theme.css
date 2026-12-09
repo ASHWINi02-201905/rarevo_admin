@@ -72,3 +72,17 @@ html,body{background:radial-gradient(1200px 700px at 85% -10%,#efe9d6,transparen
 @keyframes bump{40%{transform:scale(1.18)}}
 @media(max-width:1000px){.am{grid-template-columns:minmax(0,1fr)}.am .sb2{flex-direction:row;position:sticky;top:0;z-index:5;align-items:center;gap:6px;overflow-x:auto;padding:10px 12px;scrollbar-width:none}.am .sb2::-webkit-scrollbar{display:none}.am .sb2 .br{border:0;margin:0;padding:0 10px 0 4px;flex:none;font-size:18px}.am .sb2 .glb{display:none}.am .sb2 .nv{flex:none;width:auto;white-space:nowrap;padding:8px 12px}.am .mn{padding:0 14px 24px}.am .tp{flex-wrap:wrap;gap:10px}.am .tp input{max-width:none;min-width:0}.am .me{margin-left:0;width:100%;flex-wrap:wrap}.am .c4,.am .c3,.am .c6{grid-column:span 12}.am .hello h1{font-size:32px}.am .live .big{font-size:64px}.am .nv.on::before{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}
+
+/* Global search box + results */
+.am .gsw{position:relative;flex:1;max-width:340px}.am .gsw input{width:100%;max-width:none}
+.am .gsr{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;box-shadow:0 12px 36px #0003;max-height:70vh;overflow:auto;z-index:80;min-width:300px}
+.am .gsr[hidden]{display:none}
+.am .gsg{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a82;padding:10px 14px 4px}
+.am .gsi{display:block;width:100%;text-align:left;border:0;background:none;padding:9px 14px;cursor:pointer}
+.am .gsi:hover,.am .gsi:focus{background:#f1eee9}
+.am .gsi b{display:block;font-size:14px}.am .gsi small{display:block;color:#6a5f5a;font-size:12px}
+.am .gse{padding:14px;color:#6a5f5a;font-size:14px}
+
+/* Sharp edges everywhere in admin (round dots/avatars stay round) */
+.adm,.adm *{border-radius:0!important}
+.adm .av,.adm .dot,.adm .stack i,.adm .tk em,.adm .vtn i,.adm .br i{border-radius:50%!important}

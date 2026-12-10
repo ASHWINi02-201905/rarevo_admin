@@ -7,8 +7,9 @@ const PUSH=('serviceWorker' in navigator)&&('PushManager' in window)&&('Notifica
 let state='off',busy=false;   // off | on | blocked | unsupported | unavailable
 
 const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=(s+p).replace(/-/g,'+').replace(/_/g,'/'),w=atob(r);return Uint8Array.from([...w].map(c=>c.charCodeAt(0)))};
-const label={off:'🔔 Enable alerts',on:'🔔 Alerts on',blocked:'🔕 Alerts blocked',unsupported:'🔔 Alerts (not supported here)',unavailable:'🔔 Alerts (not set up)'};
-function paintBtn(){const b=document.getElementById('nf');if(!b)return;b.textContent=busy?'…':label[state];b.disabled=busy;b.title=state=='on'?'Click to turn off alerts on this device':state=='blocked'?'Allow notifications for this site in your browser settings':state=='unavailable'?'The server has no push keys yet (VAPID keys)':state=='unsupported'?'On iPhone, add this page to the Home Screen first':'Get a notification on this device for every new order'}
+const label={off:'Enable alerts',on:'Alerts on',blocked:'Alerts blocked',unsupported:'Alerts (not supported here)',unavailable:'Alerts (not set up)'};
+const bellIc=()=>(window.ICO&&(state=='blocked'?ICO.belloff:ICO.bell))||'';
+function paintBtn(){const b=document.getElementById('nf');if(!b)return;b.innerHTML=busy?'…':bellIc()+'<span>'+label[state]+'</span>';b.disabled=busy;b.title=state=='on'?'Click to turn off alerts on this device':state=='blocked'?'Allow notifications for this site in your browser settings':state=='unavailable'?'The server has no push keys yet (VAPID keys)':state=='unsupported'?'On iPhone, add this page to the Home Screen first':'Get a notification on this device for every new order'}
 
 async function reg(){return navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready)}
 async function current(){try{const r=await reg();return {r,sub:await r.pushManager.getSubscription()}}catch(e){return {r:null,sub:null}}}
@@ -42,7 +43,7 @@ async function disable(){
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)(),t=c.currentTime;[880,1175].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;o.connect(g);g.connect(c.destination);g.gain.setValueAtTime(.2,t+i*.18);g.gain.exponentialRampToValueAtTime(.001,t+i*.18+.4);o.start(t+i*.18);o.stop(t+i*.18+.45)})}catch(e){}}
 const baseTitle=document.title;let flash=0;
 function toast(msg){const t=document.getElementById('t');if(t){t.textContent=msg;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',8000)}
-  if(document.hidden){clearInterval(flash);let on=false;flash=setInterval(()=>{document.title=(on=!on)?'🔔 New order!':baseTitle;if(!document.hidden){clearInterval(flash);document.title=baseTitle}},1000)}}
+  if(document.hidden){clearInterval(flash);let on=false;flash=setInterval(()=>{document.title=(on=!on)?'● New order!':baseTitle;if(!document.hidden){clearInterval(flash);document.title=baseTitle}},1000)}}
 
 let seen=null,since=0;
 const stamp=o=>Math.max(Number(o.createdAt)||0,Number(o.paidAt)||0);

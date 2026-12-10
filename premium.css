@@ -1,0 +1,90 @@
+/* RAREVO admin — premium finish (loads last).
+   6px corners everywhere, one consistent style for every input / select / button / card,
+   SVG icons, password eye, and the whole panel at 90% size. */
+:root{--r:6px;--ink:#141414;--lime:#d3ec74;--line:#e4e0d6;--soft:#f6f4ee;--muted:#7a716c;--focus:#b9d65a;--shadow:0 1px 2px #0000000a,0 4px 14px #0000000d;--shadow-h:0 2px 4px #0000000d,0 12px 28px #00000014}
+
+/* 90% size (same as browser zoom 90%) */
+html{zoom:.9}
+@supports not (zoom:1){html{font-size:90%}}
+.am{min-height:calc(100vh / .9)!important}
+@media(min-width:1001px){.am .sb2{height:calc(100vh / .9)!important}}
+
+/* corners: cards, tables, panels, modals, buttons, inputs, badges, tabs */
+.am .kc,.am .tw,.am .cd,.am .c,.am .md,.am .gc,.am .pp,.am .sn,.am .em,.adm>.tw,.am .nt,
+.am .bt,.adm .bt,.am .nv,.am .tp input,.am .tb2,.am .tb2 button,.am .vt,.am .bdg,.am .pvr img,.am .pn img,.am .gd img{border-radius:var(--r)!important}
+.am .nv.on::before{border-radius:2px}
+
+/* cards */
+.am .kc,.am .tw,.am .cd,.am .c{border:1px solid var(--line)!important;box-shadow:var(--shadow)!important}
+.am .kc:hover,.am .c:hover{transform:translateY(-2px);box-shadow:var(--shadow-h)!important}
+.am .cd{padding:18px 20px}
+.am .cd h4,.am .cd h3{font-weight:700;letter-spacing:-.01em}
+.am .em{background:#fff;border:1px dashed var(--line);color:var(--muted)}
+
+/* buttons */
+.am .bt,.adm .bt{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line)!important;background:#fff;box-shadow:0 1px 2px #0000000a!important;padding:8px 14px;font-weight:500;line-height:1.2;transition:background .15s,border-color .15s,box-shadow .15s,transform .15s}
+.am .bt:hover,.adm .bt:hover{transform:none;border-color:#cfc9bb!important;background:#faf9f5;box-shadow:0 2px 8px #00000012!important}
+.am .bt:active{transform:translateY(1px)}
+.am .bt.pr,.adm .bt.pr{background:var(--ink)!important;color:var(--lime)!important;border-color:var(--ink)!important}
+.am .bt.pr:hover,.adm .bt.pr:hover{background:#262626!important}
+.am .bt:disabled{opacity:.55;cursor:not-allowed}
+.am .bt .ic{flex:none}
+
+/* every input / select / textarea looks the same (cart, filters, forms, modals, login) */
+.am input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]),.am select,.am textarea,
+.adm input:not([type=checkbox]):not([type=radio]):not([type=file]),.adm select,.adm textarea{
+  border:1px solid var(--line)!important;border-radius:var(--r)!important;background:#fff!important;padding:9px 12px!important;font-size:14px;
+  box-shadow:inset 0 1px 1px #00000005!important;outline:none;transition:border-color .15s,box-shadow .15s;min-height:38px}
+.am textarea,.adm textarea{min-height:80px;line-height:1.5}
+.am input:focus,.am select:focus,.am textarea:focus,.adm input:focus,.adm select:focus,.adm textarea:focus{border-color:var(--focus)!important;box-shadow:0 0 0 3px #d3ec7455!important}
+.am input::placeholder,.am textarea::placeholder,.adm input::placeholder{color:#a69e98}
+.am select{appearance:none;-webkit-appearance:none;padding-right:32px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important}
+.am input[type=checkbox]{width:16px;height:16px;accent-color:var(--ink);cursor:pointer}
+.am .tp input{min-height:40px}
+
+/* labels */
+.am label{font-size:12.5px;font-weight:500;color:#5f5650;letter-spacing:.01em}
+
+/* sidebar */
+.am .nv{gap:12px;padding:10px 12px}
+.am .nv span{display:inline-grid;place-items:center;width:20px;height:20px;opacity:.75}
+.am .nv:hover span,.am .nv.on span{opacity:1}
+.am .nv:hover{transform:translateX(2px)}
+.am .nv .ic{width:18px;height:18px}
+
+/* top bar buttons with icons */
+.am .tp .bt span{white-space:nowrap}
+
+/* tables */
+.am .tw table{border-collapse:separate;border-spacing:0;width:100%}
+.am .tw th{background:#faf9f6;color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--line)}
+.am .tw th:first-child{border-top-left-radius:var(--r)}.am .tw th:last-child{border-top-right-radius:var(--r)}
+.am .tw td{border-bottom:1px solid #f0ede6;vertical-align:middle}
+.am .tw tbody tr:last-child td{border-bottom:0}
+.am .tw tbody tr:hover{background:var(--soft)}
+
+/* tabs and view switch */
+.am .tb2{background:#f1eee8;padding:3px;border:1px solid var(--line)}
+.am .tb2 button.on,.am .tb2 button[aria-selected=true]{background:#fff;box-shadow:0 1px 3px #00000014}
+.am .vt{border:1px solid var(--line);overflow:hidden;box-shadow:0 1px 2px #0000000a}
+.am .vt button{display:grid;place-items:center;padding:8px 10px}
+.am .vt button.on{background:var(--ink);color:var(--lime)}
+
+/* badges */
+.am .bdg{padding:3px 9px;font-weight:500}
+
+/* bulk bar, modal, toast */
+.am .sn{box-shadow:0 10px 34px #00000026!important;border:1px solid var(--line)!important;padding:10px 14px}
+.am .ov{backdrop-filter:blur(3px)}
+.am .md{box-shadow:0 24px 60px #00000033;border:1px solid var(--line)}
+.toast{border-radius:var(--r)!important}
+
+/* password show / hide eye */
+.pwf{position:relative;display:block;width:100%}
+.pwf input{width:100%;padding-right:42px!important}
+.pwe{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;border:0;background:none;color:#8a817b;border-radius:var(--r);cursor:pointer}
+.pwe:hover{color:var(--ink);background:#f1eee8}
+.pwe:focus-visible{outline:2px solid var(--focus)}
+
+/* sign-in card */
+.adm>.tw{border:1px solid #ffffff55!important;box-shadow:0 30px 70px #00000033!important}

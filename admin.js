@@ -25,7 +25,7 @@ async function load(){
 }
 let stats=null,connErr=null;
 const can=p=>!!(adminInfo&&(adminInfo.permissions||[]).includes(p));
-const NEED={orders:['orders.read'],cart:['orders.write','products.read'],products:['products.read'],add:['products.write','uploads.write'],inventory:['products.read'],customers:['customers.read'],payments:['orders.read'],analytics:['orders.read'],visitors:['customers.read'],admins:['admins.manage'],audit:['admins.manage']};
+const NEED={orders:['orders.read'],cart:['orders.write','products.read'],products:['products.read'],add:['products.write','uploads.write'],inventory:['products.read'],customers:['customers.read'],payments:['orders.read'],analytics:['orders.read'],visitors:['customers.read'],discounts:['discounts.read'],marketing:['discounts.read'],admins:['admins.manage'],audit:['admins.manage']};
 const allowed=v=>(NEED[v]||[]).every(can);
 function dashView(){
   const first=esc(((adminInfo&&adminInfo.name)||'there').split(' ')[0]);

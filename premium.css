@@ -117,3 +117,8 @@ html{zoom:.9}
 .auth a{color:#6b7f1f}
 
 html,body{min-height:calc(100vh / .9)!important;background-attachment:fixed!important}
+
+/* settings: payment method rows */
+.am .pmr{display:flex;align-items:center;gap:14px;padding:13px 14px;border:1px solid var(--line);border-radius:var(--r);margin-top:8px;cursor:pointer;font-size:14px;color:inherit;letter-spacing:0}
+.am .pmr:hover{background:var(--soft)}
+.am .pmr small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;font-weight:400}

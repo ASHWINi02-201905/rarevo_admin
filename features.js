@@ -30,13 +30,19 @@ function print(o,slip){
 const opts=(a,v,all)=>`<option value="">${all}</option>`+a.map(x=>`<option value="${x}"${x==v?' selected':''}>${lab(x)}</option>`).join('');
 const head=(t,p)=>`<div class="hd2"><div><h2>${t}</h2><p>${p}</p></div><button class="bt" id="xx">Export CSV</button></div>`;
 const inp=(k,type,l)=>`<label>${l}<input data-f="${k}" type="${type}" value="${esc(f[k])}"></label>`;
-const filters=()=>`<div class="fx">${inp('q','search','Search')}<label>Payment<select data-f="ps">${opts(PS,f.ps,'All')}</select></label>${inp('from','date','From')}${inp('to','date','To')}${inp('min','number','Min ₹')}${inp('max','number','Max ₹')}<label>Negotiated<select data-f="neg"><option value="">All orders</option><option value="1"${f.neg?' selected':''}>Negotiated only</option></select></label><button class="bt" id="clr">Clear</button></div>`;
+const RG=[['1','Today'],['7','7 days'],['30','30 days'],['90','90 days'],['','All time']];
+const ymd=d=>{const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())};
+const rgOf=n=>{const d=new Date();d.setDate(d.getDate()-(+n-1));return ymd(d)};
+const curRg=()=>f.to?'x':(RG.find(r=>(r[0]?rgOf(r[0]):'')==f.from)||['x'])[0];
+const rgHtml=()=>`<div class="rgs">${RG.map(r=>`<button class="rg${curRg()==r[0]?' on':''}" data-rg="${r[0]}">${r[1]}</button>`).join('')}</div>`;
+const filters=()=>`${rgHtml()}<div class="fx">${inp('q','search','Search')}<label>Payment<select data-f="ps">${opts(PS,f.ps,'All')}</select></label>${inp('from','date','From')}${inp('to','date','To')}${inp('min','number','Min ₹')}${inp('max','number','Max ₹')}<label>Negotiated<select data-f="neg"><option value="">All orders</option><option value="1"${f.neg?' selected':''}>Negotiated only</option></select></label><button class="bt" id="clr">Clear</button></div>`;
 const select=(attr,o,a,v)=>`<select ${attr}="${esc(o.id)}">${a.map(s=>`<option value="${s}"${s==v?' selected':''}>${lab(s)}</option>`).join('')}</select>`;
 const table=(h,rows)=>`<div class="tw" style="overflow-x:auto">${rows.length?`<table><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`:'<div class="em">Nothing matches these filters.</div>'}</div>`;
 const negStrip=()=>{const L=list().filter(counted),n=L.filter(o=>nd(o)>0);if(!n.length)return'';const off=n.reduce((a,o)=>a+nd(o),0);return`<div class="kp"><div class="kc"><small>Negotiated orders in this view</small><b>${n.length}</b><span>of ${L.length} orders</span></div><div class="kc"><small>Given off through negotiation</small><b>−${money(off)}</b><span>${money(L.reduce((a,o)=>a+listOf(o),0))} at list price</span></div></div>`};
 function bind(el,paint,name){
   el.querySelectorAll('[data-f]').forEach(i=>i.onchange=()=>{f[i.dataset.f]=i.value;paint()});
   el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{f.st=b.dataset.st;paint()});
+  el.querySelectorAll('[data-rg]').forEach(b=>b.onclick=()=>{f.from=b.dataset.rg?rgOf(b.dataset.rg):'';f.to='';paint()});
   el.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>print(S.orders.find(o=>String(o.id)==b.dataset.print),b.dataset.slip=='1'));
   const c=el.querySelector('#clr');if(c)c.onclick=()=>{for(const k in f)f[k]='';paint()};
   el.querySelector('#xx').onclick=()=>exportOrders(name);
@@ -50,7 +56,7 @@ window.RVX={
    const o=list().filter(x=>x.status!='cancelled'&&x.status!='pending_payment'),total=o.reduce((a,x)=>a+(+x.total||0),0),days={},items={};
    o.forEach(x=>{const d=day(x.createdAt);days[d]=(days[d]||0)+(+x.total||0);(x.items||[]).forEach(i=>items[i.name]=(items[i.name]||0)+(+i.qty||0))});
    const d=Object.keys(days).sort().slice(-30),max=Math.max(1,...d.map(k=>days[k]));
-   return head('Analytics','Order value excludes cancelled and unpaid-checkout orders')+`<div class="fx">${inp('from','date','From')}${inp('to','date','To')}<button class="bt" id="clr">Clear</button></div><div class="kp">${[['Order value',money(total)],['Orders',o.length],['Average order value',money(o.length?total/o.length:0)]].map(k=>`<div class="kc"><small>${k[0]}</small><b>${k[1]}</b></div>`).join('')}</div><div class="tw" style="padding:14px;margin-bottom:16px"><h3>Daily order value (last 30 days with orders)</h3>${d.length?`<div class="bars">${d.map(k=>`<i style="height:${days[k]/max*100}%" title="${k}: ${money(days[k])}"></i>`).join('')}</div><small>${d[0]} to ${d[d.length-1]}</small>`:'<div class="em">No orders in this range.</div>'}</div>`+table(['Top products','Units'],Object.entries(items).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([n,q])=>`<tr><td>${esc(n)}</td><td>${q}</td></tr>`))},bind:(e,p)=>bind(e,p,'rarevo-analytics-orders.csv')}
+   return head('Analytics','Order value excludes cancelled and unpaid-checkout orders')+rgHtml()+`<div class="fx">${inp('from','date','From')}${inp('to','date','To')}<button class="bt" id="clr">Clear</button></div><div class="kp">${[['Order value',money(total)],['Orders',o.length],['Average order value',money(o.length?total/o.length:0)]].map(k=>`<div class="kc"><small>${k[0]}</small><b>${k[1]}</b></div>`).join('')}</div><div class="tw" style="padding:14px;margin-bottom:16px"><h3>Daily order value (last 30 days with orders)</h3>${d.length?`<div class="bars">${d.map(k=>`<i style="height:${days[k]/max*100}%" title="${k}: ${money(days[k])}"></i>`).join('')}</div><small>${d[0]} to ${d[d.length-1]}</small>`:'<div class="em">No orders in this range.</div>'}</div>`+table(['Top products','Units'],Object.entries(items).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([n,q])=>`<tr><td>${esc(n)}</td><td>${q}</td></tr>`))},bind:(e,p)=>bind(e,p,'rarevo-analytics-orders.csv')}
 };
 /* Payment proof viewer: loads the customer's uploaded screenshot (staff only) and shows it in an overlay. */
 document.addEventListener('click',async e=>{

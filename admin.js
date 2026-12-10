@@ -7,6 +7,7 @@ let authView='login',resetTok=(/^#reset=([a-f0-9]{64})$/.exec(location.hash)||[]
 let CATROWS=[],catOpen=false,catNote='',gq='';
 let ac=[],acust={},apay='Cash',apaid=true,aq='',anote='';
 let negOK=null;   // does the server support negotiated orders yet? (null = not checked)
+let aproof={data:'',name:'',err:'',busy:false};   // optional payment proof image for the admin cart
 let anp={},aextra='',angnote='',achan='whatsapp';   // negotiation: agreed unit prices, extra discount, note; order channel
 async function load(){
   loadErr='';connErr=null;
@@ -164,8 +165,18 @@ function cartView(){
   <select id="achan" title="How did this order come in?">${[['whatsapp','Order via WhatsApp'],['phone','Order via phone call'],['walkin','Walk-in']].map(c=>`<option value="${c[0]}"${c[0]==achan?' selected':''}>${c[1]}</option>`).join('')}</select>
   <select id="apay">${['Cash','UPI','Credit / debit card','Net banking','Cash on delivery'].map(m=>`<option${m==apay?' selected':''}>${m}</option>`).join('')}</select>
   ${apay=='Cash on delivery'?'':`<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="apaid"${apaid?' checked':''}> Payment received</label>`}
+  ${apay=='Cash on delivery'?'':`<div id="apf" style="display:grid;gap:6px"><label style="font-size:13px">Payment proof (optional)</label><input type="file" id="apff" accept="image/*" hidden>${aproof.data?`<div style="display:flex;gap:10px;align-items:center;border:1px solid #ddd;padding:8px"><img src="${aproof.data}" alt="Payment proof preview" style="width:56px;height:56px;object-fit:cover"><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(aproof.name||'Payment proof')}</b><small>Will be saved with the order</small></div><button class="bt" id="apfx">Remove</button></div>`:`<button class="bt" id="apfb"${aproof.busy?' disabled':''}>${aproof.busy?'Reading image…':'Upload payment screenshot'}</button>`}${aproof.err?`<div class="em" style="padding:4px;color:#b3261e">${esc(aproof.err)}</div>`:''}</div>`}
   <button class="bt" id="aplace" style="padding:12px;background:#6b1e3a;color:#fff"${L.length&&!T.bad&&!(negOK===false&&T.saving>0)?'':' disabled'}>Place order · ${money(sub)}</button><button class="bt" id="aclear"${L.length?'':' disabled'}>Clear cart</button></div></div></div>`;
 }
+function proofShrink(file){return new Promise((ok,no)=>{
+  const u=URL.createObjectURL(file),im=new Image();
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('Could not read that image. Please use a JPG, PNG or WebP screenshot.'))};
+  im.onload=()=>{URL.revokeObjectURL(u);
+    const go=(max,q)=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));
+      const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)};
+    let d=go(1400,.82);if(d.length>1.3e6)d=go(1000,.7);
+    d.length>1.5e6?no(new Error('That image is too large. Please use a smaller screenshot.')):ok(d)};
+  im.src=u})}
 function bindCart(){
   const el=document.getElementById('adm');
   const g=id=>document.getElementById(id);
@@ -180,14 +191,24 @@ function bindCart(){
   g('angn').oninput=e=>{angnote=e.target.value};
   g('achan').onchange=e=>{achan=e.target.value};
   g('apay').onchange=e=>{apay=e.target.value;paint()};const pd=g('apaid');if(pd)pd.onchange=e=>{apaid=e.target.checked};
-  g('aclear').onclick=()=>{ac=[];paint()};
+  const pfb=g('apfb'),pff=g('apff'),pfx=g('apfx');
+  if(pfb&&pff){pfb.onclick=()=>pff.click();
+    pff.onchange=async()=>{const f=pff.files[0];pff.value='';if(!f)return;aproof.err='';
+      if(!/^image\//.test(f.type)){aproof.err='Please choose an image file.';paint();return}
+      if(f.size>20*1048576){aproof.err='That file is too large (max 20 MB).';paint();return}
+      aproof.busy=true;paint();
+      try{aproof.data=await proofShrink(f);aproof.name=f.name}catch(er){aproof.err=er.message}
+      aproof.busy=false;paint()}}
+  if(pfx)pfx.onclick=()=>{aproof={data:'',name:'',err:'',busy:false};paint()};
+  g('aclear').onclick=()=>{ac=[];aproof={data:'',name:'',err:'',busy:false};paint()};
   g('aplace').onclick=async e=>{e.target.disabled=true;e.target.textContent='Placing…';
     try{const L=cartLines(),T=cartTotals(L);
       const items=ac.map(l=>{const r=L.find(x=>x.r.id==l.id),a=r?agreed(r):{p:null};return a.p!=null&&a.p<r.r.price?{productId:l.id,qty:l.q,negotiatedPrice:a.p}:{productId:l.id,qty:l.q}});
       const body={items,customer:acust,payment:apay,paid:apaid,noShipping:true,channel:achan};
+      if(aproof.data&&apay!='Cash on delivery')body.paymentProof=aproof.data;
       if(T.ex>0||items.some(i=>i.negotiatedPrice!==undefined))body.negotiation={extraDiscount:T.ex,note:angnote};
       const r=await A.call('/admin/orders',{method:'POST',body});
-      ac=[];acust={};anp={};aextra='';angnote='';anote='';await load();view='orders';note='Order '+r.order.id+' placed'}catch(er){anote=er.message}paint()};
+      ac=[];acust={};anp={};aextra='';angnote='';anote='';aproof={data:'',name:'',err:'',busy:false};await load();view='orders';note='Order '+r.order.id+' placed'}catch(er){anote=er.message}paint()};
 }
 function catModal(){
   return `<div class="ov" id="cov"><div class="md"><h3 style="font:700 20px 'DM Sans',sans-serif">Categories</h3><p style="color:#7a6f6a;font-size:13px;margin:4px 0 10px">Categories appear in the store menu and in the product form.</p>

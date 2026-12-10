@@ -90,7 +90,12 @@ function tableHtml(){
 function bulkHtml(){
   if(!sel.size)return '';
   if(note=='confirm')return `<div class="sn">Delete ${sel.size} product${sel.size>1?'s':''}? This cannot be undone.<button class="bt pr" id="bdy">Yes, delete</button><button class="bt" id="bdn">Cancel</button></div>`;
-  return `<div class="sn"><b>${sel.size} selected</b><button class="bt" id="bex">Export</button>${can('products.write')?`<button class="bt" id="bed">Edit info</button><button class="bt" id="bbs">★ Best seller</button><button class="bt" id="bnb">Remove best seller</button><button class="bt" id="bde">Delete</button>`:''}<button class="bt" id="bcl" aria-label="Clear selection">✕</button>${note&&note!='confirm'?`<span style="color:#a11;font-size:12px">${esc(note)}</span>`:''}</div>`;
+  const all=filtered(),more=all.length>sel.size&&all.slice(0,shown).every(r=>sel.has(r.k));
+  const w=can('products.write');
+  return `<div class="sn" style="flex-wrap:wrap;gap:8px"><b>${sel.size} selected</b>${more?`<button class="bt" id="bsa">Select all ${all.length} matching</button>`:''}<button class="bt" id="bex">Export</button>${w?`<button class="bt" id="bed">Edit info</button>
+  <span style="display:inline-flex;gap:4px;align-items:center"><select id="bcat" aria-label="New category"><option value="">Change category…</option>${CATOPT('')}</select><button class="bt" id="bca">Apply</button></span>
+  <span style="display:inline-flex;gap:4px;align-items:center"><select id="bact" aria-label="Bulk action"><option value="">More actions…</option><option value="st:published">Publish</option><option value="st:draft">Move to draft</option><option value="st:archived">Archive</option><option value="bs:1">★ Mark best seller</option><option value="bs:0">Remove best seller</option><option value="nw:1">Mark new arrival</option><option value="nw:0">Remove new arrival</option><option value="tr:1">Mark trending</option><option value="tr:0">Remove trending</option></select><button class="bt" id="bgo">Apply</button></span>
+  <button class="bt" id="bde">Delete</button>`:''}<button class="bt" id="bcl" aria-label="Clear selection">✕</button>${note&&note!='confirm'?`<span style="color:${/^✓/.test(note)?'#1a7f37':'#a11'};font-size:12px">${esc(note)}</span>`:''}</div>`;
 }
 function modalHtml(){
   if(!modal)return '';
@@ -128,12 +133,16 @@ function fill(){
   if(g('bcl'))g('bcl').onclick=()=>{sel.clear();note='';fill()};
   if(g('bex'))g('bex').onclick=()=>csv(model().filter(r=>sel.has(r.k)));
   if(g('bed'))g('bed').onclick=()=>{const ks=[...sel];const r=ks.length==1&&rows.find(x=>x.id==ks[0]);if(r){modal={raw:r};paint()}else{note='Select one product to edit.';fill()}};
-  const flag=on=>async()=>{try{for(const k of [...sel])await A.call('/admin/products/'+k,{method:'PUT',body:{bestSeller:on}});note='';await load();paint()}catch(err){note='Update failed: '+err.message;fill()}};
-  if(g('bbs'))g('bbs').onclick=flag(true);if(g('bnb'))g('bnb').onclick=flag(false);
+  // bulk changes: one request for all selected products
+  const bulk=async(set,label)=>{const n=sel.size;try{const r=await A.call('/admin/products/bulk',{method:'POST',body:{ids:[...sel],set}});await load();const u=r&&r.updated!=null?r.updated:n;note='✓ '+label+' · '+u+' product'+(u==1?'':'s');paint()}catch(err){note='Update failed: '+err.message;fill()}};
+  if(g('bsa'))g('bsa').onclick=()=>{filtered().forEach(r=>sel.add(r.k));note='';fill()};
+  if(g('bca'))g('bca').onclick=()=>{const c=g('bcat').value;if(!c){note='Choose a category first.';fill();return}bulk({category:c},'Moved to '+c)};
+  if(g('bgo'))g('bgo').onclick=()=>{const v=g('bact').value;if(!v){note='Choose an action first.';fill();return}const [k,x]=v.split(':'),lab=g('bact').selectedOptions[0].textContent;
+    bulk(k=='st'?{status:x}:k=='bs'?{bestSeller:x=='1'}:k=='nw'?{isNew:x=='1'}:{trending:x=='1'},lab)};
   if(g('bde'))g('bde').onclick=()=>{note='confirm';fill()};
   if(g('bdn'))g('bdn').onclick=()=>{note='';fill()};
   if(g('bdy'))g('bdy').onclick=async()=>{
-    try{for(const k of [...sel]){await A.call('/admin/products/'+k,{method:'DELETE'});sel.delete(k)}note='';await load();paint()}catch(err){note='Delete failed: '+err.message;await load();fill()}
+    try{await A.call('/admin/products/bulk',{method:'POST',body:{ids:[...sel],delete:true}});sel.clear();await load();note='';paint()}catch(err){note='Delete failed: '+err.message;await load();fill()}
   };
 }
 function productsView(){
